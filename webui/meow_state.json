@@ -1,0 +1,33 @@
+{
+ "running": false,
+ "pid": 0,
+ "phase": "已停止",
+ "note": "",
+ "games_plan": 1,
+ "games_done": 0,
+ "moves": 54,
+ "last": {
+  "move": {
+   "sc": 299.98,
+   "src": {
+    "lIdx": 13,
+    "idx": 0,
+    "type": 43
+   },
+   "dst": {
+    "lIdx": 15,
+    "idx": 0
+   },
+   "kind": "pair",
+   "same": 1
+  },
+  "tot": 12,
+  "score": 630,
+  "time": 137,
+  "value": 21,
+  "changed": false,
+  "sel": null
+ },
+ "updated_at": "2026-12-06 11:01:46",
+ "score": 630
+}

@@ -1,0 +1,6 @@
+# 当前 macOS（12+）与系统 Chrome 使用的依赖
+# Chrome 150 起移除了部分浏览器级 CDP 调用，Playwright 1.62 及更早版本会在
+# connect_over_cdp 时报 “Browser context management is not supported”，需 1.64+。
+# 1.65 的驱动要求 macOS 13+，在 12.x 上会报 libc++ 符号缺失，因此固定在 1.64.0。
+# 只通过 CDP 连接系统 Chrome，不需要执行 playwright install 下载浏览器。
+playwright==1.64.0

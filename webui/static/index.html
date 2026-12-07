@@ -1,0 +1,2849 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>花园管家 GardenKeeper</title>
+<style>
+  :root{
+    --bg:#0b120e;
+    --bg-soft:#101a14;
+    --panel:#142019;
+    --panel-2:#17251d;
+    --line:#223229;
+    --line-soft:#1b2a21;
+    --text:#e6efe8;
+    --text-dim:#9db3a5;
+    --text-faint:#6f887a;
+    --accent:#7bc96f;
+    --accent-2:#4ea36a;
+    --warn:#e5b567;
+    --err:#e06c6c;
+    --info:#6fa8dc;
+    --radius:14px;
+    --shadow:0 10px 30px rgba(0,0,0,.35);
+    --mono:"SFMono-Regular",Menlo,Consolas,"Liberation Mono",monospace;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0;background:
+      radial-gradient(1200px 600px at 80% -10%, rgba(78,163,106,.18), transparent 60%),
+      radial-gradient(900px 500px at 0% 110%, rgba(123,201,111,.10), transparent 55%),
+      var(--bg);
+    color:var(--text);
+    font:14px/1.5 -apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+    overflow:hidden;
+  }
+  /* ---------- 顶部栏 ---------- */
+  header{
+    height:64px;display:flex;align-items:center;gap:18px;padding:0 20px;
+    background:linear-gradient(180deg, rgba(23,37,29,.92), rgba(16,26,20,.92));
+    border-bottom:1px solid var(--line);backdrop-filter:blur(8px);
+  }
+  .brand{display:flex;align-items:center;gap:10px;min-width:230px}
+  .logo{
+    width:34px;height:34px;border-radius:10px;
+    background:linear-gradient(135deg,#7bc96f,#3d8f5e);
+    display:grid;place-items:center;font-size:18px;
+    box-shadow:0 4px 14px rgba(78,163,106,.35);
+  }
+  .brand h1{font-size:16px;margin:0;letter-spacing:.5px}
+  .brand small{display:block;color:var(--text-faint);font-size:11px;letter-spacing:2px}
+  .spacer{flex:1}
+  .btn{
+    height:34px;padding:0 16px;border-radius:9px;border:1px solid var(--line);
+    background:var(--panel-2);color:var(--text);cursor:pointer;font-size:13px;
+    transition:.18s ease;display:inline-flex;align-items:center;gap:7px;
+  }
+  .btn:hover{border-color:#33513f;transform:translateY(-1px)}
+  .btn.primary{background:linear-gradient(135deg,#5eb06a,#3d8f5e);border-color:transparent;color:#071009;font-weight:600}
+  .btn.danger{border-color:rgba(224,108,108,.45);color:#f0a2a2}
+  .btn.ghost{background:transparent}
+  .btn:disabled{opacity:.45;cursor:not-allowed;transform:none}
+  .btn.power{min-width:88px;justify-content:center;font-weight:600}
+  .btn.power.running{
+    background:linear-gradient(135deg,#e06c6c,#b34545);border-color:transparent;color:#1a0a0a;
+    box-shadow:0 6px 18px rgba(224,108,108,.28);
+  }
+  .btn.power.stopped{
+    background:linear-gradient(135deg,#6fd47a,#3d8f5e);border-color:transparent;color:#071009;
+    box-shadow:0 6px 18px rgba(111,212,122,.30);
+  }
+  /* ---------- 主体 ---------- */
+  main{
+    display:grid;grid-template-columns:minmax(0,1fr) 330px;
+    height:calc(100vh - 64px - 22vh);min-height:0;
+  }
+  .modules{
+    display:flex;flex-direction:column;min-height:0;overflow:hidden;
+    padding:18px 20px 0;border-right:1px solid var(--line-soft);
+  }
+  .toolbar{display:flex;align-items:center;gap:10px;margin-bottom:14px;flex-wrap:wrap;flex:none}
+  .grid-scroll{flex:1;min-height:0;overflow:auto;padding-bottom:26px}
+  .tabs{display:flex;gap:6px;background:var(--panel);padding:4px;border-radius:10px;border:1px solid var(--line-soft)}
+  .tab{padding:6px 12px;border-radius:7px;font-size:12px;color:var(--text-dim);cursor:pointer;white-space:nowrap}
+  .tab.active{background:rgba(123,201,111,.14);color:var(--accent)}
+  .hint{color:var(--text-faint);font-size:12px}
+  .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+  .grid.mode-all .params-toggle,.grid.mode-all .params{display:none !important}
+  .grid.mode-all .card[data-id="package"] .card-body{display:none}
+  /* 采集珍珠：免费领取行常驻（全部视图下其它参数仍隐藏，只保留这一行） */
+  .grid.mode-all .card[data-id="pearls"] .params{display:grid !important}
+  .grid.mode-all .card[data-id="pearls"] .params > .field:not(.pearl-free-row){display:none}
+  .card{
+    background:linear-gradient(180deg,var(--panel-2),var(--panel));
+    border:1px solid var(--line);border-radius:var(--radius);
+    padding:14px 16px 12px;box-shadow:var(--shadow);position:relative;overflow:hidden;
+    transition:.2s ease;
+  }
+  .card:hover{border-color:#2c4436}
+  .card.disabled{opacity:.55}
+  .card-head{display:flex;align-items:center;gap:10px}
+  .card-title{font-size:14px;font-weight:600;letter-spacing:.3px}
+  .card-tag{font-size:10px;color:var(--text-faint);border:1px solid var(--line);padding:1px 6px;border-radius:6px}
+  .card-status{color:var(--text-faint);font-size:12px;margin-top:6px;min-height:18px}
+  .card-body{margin-top:10px;border-top:1px dashed var(--line-soft);padding-top:10px}
+  .params-toggle{
+    display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--text-dim);
+    cursor:pointer;user-select:none;
+  }
+  .params-toggle .caret{transition:.2s;display:inline-block}
+  .params-toggle.open .caret{transform:rotate(90deg)}
+  .params{display:none;margin-top:10px;gap:10px;grid-template-columns:1fr 1fr}
+  .params.open{display:grid}
+  .field{display:flex;flex-direction:column;gap:5px}
+  .field label{font-size:11px;color:var(--text-faint)}
+  .field input,.field select{
+    height:30px;border-radius:7px;border:1px solid var(--line);
+    background:#0d1712;color:var(--text);padding:0 9px;font-size:12px;outline:none;
+  }
+  .field input:focus,.field select:focus{border-color:var(--accent-2)}
+  .field.full{grid-column:1/-1}
+  /* 开关与右侧数字输入框同排时，下移对齐输入框（用上内边距抵掉数字框标签那一行） */
+  .field.align-input{padding-top:21.5px}
+  .group-title label{font-size:12px;color:var(--text-dim);font-weight:600}
+  /* 开关 */
+  .switch{position:relative;width:38px;height:21px;flex:none;margin-left:auto}
+  .switch input{opacity:0;width:0;height:0;position:absolute}
+  .slider{
+    position:absolute;inset:0;background:#243228;border-radius:999px;cursor:pointer;transition:.2s;
+    border:1px solid var(--line);
+  }
+  .slider::before{
+    content:"";position:absolute;width:15px;height:15px;border-radius:50%;
+    left:2px;top:2px;background:#8aa596;transition:.2s;
+  }
+  .switch input:checked + .slider{background:rgba(123,201,111,.25);border-color:rgba(123,201,111,.5)}
+  .switch input:checked + .slider::before{transform:translateX(17px);background:var(--accent)}
+  /* 单选项 */
+  .radio-group{display:flex;gap:8px;flex-wrap:wrap}
+  .radio{
+    padding:5px 12px;border-radius:8px;border:1px solid var(--line);font-size:12px;
+    color:var(--text-dim);cursor:pointer;user-select:none;
+  }
+  .radio.active{color:var(--accent);border-color:rgba(123,201,111,.45);background:rgba(123,201,111,.1)}
+  /* 多选项 */
+  .chips{display:flex;flex-wrap:wrap;gap:6px}
+  .mchip{
+    font-size:11px;padding:4px 11px;border-radius:999px;border:1px solid var(--line);
+    color:var(--text-dim);cursor:pointer;user-select:none;
+  }
+  .mchip.active{color:var(--accent);border-color:rgba(123,201,111,.4);background:rgba(123,201,111,.1)}
+  .mchip.active::before{content:"✓ ";font-size:10px}
+  .mchip.dev{border-style:dashed;color:var(--text-faint)}
+  .mchip.dev.active{color:var(--warn);border-color:rgba(229,181,103,.45);background:rgba(229,181,103,.1)}
+  /* 居民订单类型：选项下方显示今日已完成数量，达上限后置灰 */
+  .rt-item{display:inline-flex;flex-direction:column;align-items:center;gap:3px}
+  .rt-count{font-size:10px;color:var(--text-faint);line-height:1;white-space:nowrap}
+  .mchip.limit{opacity:.42;filter:grayscale(1);cursor:default}
+  .rt-count.limit{color:var(--warn)}
+  /* 地块使用情况 + 竞赛认领任务 */
+  .usage-table{display:grid;gap:2px;margin-top:3px}
+  .usage-row{display:grid;grid-template-columns:1fr 50px 62px 74px 52px 46px;gap:6px;
+    font-size:11px;color:var(--text-dim);align-items:center}
+  .usage-row .btn{padding:1px 6px;font-size:10px;line-height:1.4}
+  .usage-row.head{color:var(--text-faint);font-size:10px}
+  .race-task{padding:2px 0}
+  .race-sub{font-size:11px;color:var(--text-faint);margin-top:2px}
+  .race-task.alert .race-sub{color:var(--err)}
+  .race-task.warn .race-sub{color:var(--warn)}
+  /* ---------- 首页总览 ---------- */
+  .home-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:start}
+  .home-grid .card.span2{grid-column:1/-1}
+  .home-sub{font-size:11px;color:var(--text-faint)}
+  .home-notes{display:flex;gap:16px;flex-wrap:wrap;font-size:11px;color:var(--text-faint)}
+  .home-notes b{color:var(--text);font-weight:600;font-size:12px}
+  .claim-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:8px}
+  .claim-grid{display:grid;grid-template-columns:1fr 1fr;gap:0 24px}
+  .mode-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:11px;color:var(--text-faint)}
+  /* 首页的地块明细限高滚动，避免一张卡片把整页撑太长 */
+  .home-grid #gardenUsage{max-height:226px;overflow:auto;padding-right:4px}
+  .home-grid #gardenUsage .usage-table{max-width:820px}
+  /* 布局登记 8 行，鲜花名称支持模糊查询 */
+  .rows{display:grid;gap:6px;margin-top:4px}
+  .row{display:grid;grid-template-columns:88px 1fr 84px 76px;gap:6px;align-items:center}
+  .row.head span{font-size:10px;color:var(--text-faint)}
+  .row select,.row input{height:28px;font-size:12px}
+  .row .grow-time{font-size:11px;color:var(--text-faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .row-tools{display:flex;align-items:center;gap:6px;margin:4px 0 2px}
+  .row-tools label{font-size:10px;color:var(--text-faint)}
+  .row-tools select{height:24px;font-size:11px;width:auto}
+  .default-flower-grow{font-size:11px;color:var(--text-faint);margin-top:4px}
+  .default-flower-head{display:grid;grid-template-columns:92px 1fr 132px;gap:6px;align-items:end}
+  .default-flower-head .df-cell{display:flex;flex-direction:column;gap:4px;min-width:0}
+  .default-flower-head label{font-size:10px;color:var(--text-faint)}
+  .default-flower-head select,.default-flower-head input{height:28px;font-size:11px;width:100%}
+  .default-flower-table{margin-top:6px;max-height:230px;overflow:auto;border:1px solid var(--line-soft);border-radius:8px}
+  .df-row{display:grid;grid-template-columns:64px 1fr 72px 76px;gap:6px;padding:4px 8px;font-size:11px;border-top:1px solid var(--line-soft);cursor:pointer;align-items:center}
+  .df-row.head{position:sticky;top:0;background:#0f1a14;color:var(--text-faint);font-size:10px;cursor:default;border-top:0}
+  .df-row:not(.head):hover{background:rgba(123,201,111,.12)}
+  .df-row.active{color:var(--accent);background:rgba(123,201,111,.1)}
+  .combo{position:relative;min-width:0}
+  .combo input{width:100%}
+  .suggest{
+    position:absolute;left:0;right:0;top:calc(100% + 2px);z-index:30;display:none;
+    max-height:190px;overflow:auto;background:#0f1a14;border:1px solid var(--line);
+    border-radius:8px;box-shadow:0 8px 20px rgba(0,0,0,.45);
+  }
+  .suggest.open{display:block}
+  .suggest div{padding:5px 8px;font-size:12px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .suggest div:hover,.suggest div.active{background:rgba(123,201,111,.12);color:var(--accent)}
+  .suggest div small{color:var(--text-faint);font-size:10px;margin-left:6px}
+  .suggest .suggest-loading{cursor:default;color:var(--text-faint)}
+  /* 我的鲜花品质 */
+  .quality{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-top:8px}
+  .quality div{background:#0f1a14;border:1px solid var(--line-soft);border-radius:9px;padding:6px 4px;text-align:center}
+  .quality b{display:block;font-size:15px}
+  .quality small{font-size:10px;color:var(--text-faint)}
+  .card-action{margin-top:8px;display:flex;gap:8px}
+  /* ---------- 右侧概览 ---------- */
+  aside{
+    padding:16px 18px;display:flex;flex-direction:column;gap:12px;overflow:auto;
+    background:linear-gradient(180deg, rgba(18,29,23,.6), transparent);
+  }
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:12px 14px}
+  .panel h3{margin:0 0 8px;font-size:12px;letter-spacing:1px;color:var(--text-faint);font-weight:600}
+  .kv{display:flex;justify-content:space-between;font-size:12px;padding:5px 0;color:var(--text-dim)}
+  .kv span:last-child{color:var(--text)}
+  .health{display:flex;align-items:center;gap:8px;font-size:12px;padding:4px 0;color:var(--text-dim)}
+  .health .ok{color:var(--accent)}
+  .health .off{color:var(--text-faint)}
+  .progress{height:6px;border-radius:999px;background:#1c2a21;overflow:hidden;margin:6px 0 2px}
+  .progress i{display:block;height:100%;background:linear-gradient(90deg,#5eb06a,#7bc96f)}
+  .stat-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px}
+  .stat{background:#0f1a14;border:1px solid var(--line-soft);border-radius:10px;padding:8px 10px}
+  .stat b{display:block;font-size:17px;font-weight:600}
+  .stat small{color:var(--text-faint);font-size:11px}
+  .lastline{font-size:11px;color:var(--text-faint);margin-top:8px;word-break:break-all;line-height:1.5}
+  /* ---------- 日志 ---------- */
+  .logs{height:22vh;min-height:150px;border-top:1px solid var(--line);
+    background:linear-gradient(180deg,#0c1410,#0a110d);display:flex;flex-direction:column}
+  .log-bar{
+    height:38px;display:flex;align-items:center;gap:8px;padding:0 14px;
+    border-bottom:1px solid var(--line-soft);flex:none;
+  }
+  .log-search{
+    margin-left:auto;height:26px;width:180px;border-radius:7px;border:1px solid var(--line);
+    background:#0b1510;color:var(--text);padding:0 9px;font-size:11px;outline:none;
+  }
+  .log-tools{display:flex;gap:6px;align-items:center}
+  .mini{height:26px;padding:0 10px;font-size:11px;border-radius:7px}
+  #logList{flex:1;overflow:auto;padding:8px 14px 12px;font-family:var(--mono);font-size:12px;line-height:1.65}
+  .log-line{white-space:pre-wrap;word-break:break-all;color:#cfe0d5}
+  .log-line .t{color:#5f7a69;margin-right:8px}
+  .log-line .m{color:#7fb2d9;margin-right:8px}
+  .log-line.warn{color:#e7c98b}
+  .log-line.err{color:#f0a2a2}
+  .log-line.dim{color:#7f978a}
+  .btn.dirty::after{
+    content:"";width:6px;height:6px;border-radius:50%;background:var(--accent);
+    margin-left:6px;box-shadow:0 0 8px var(--accent);
+  }
+  .toast{
+    position:fixed;right:20px;top:76px;background:#1b2b21;border:1px solid var(--line);
+    border-radius:10px;padding:10px 14px;font-size:12px;color:var(--text);
+    box-shadow:var(--shadow);opacity:0;transform:translateY(-8px);transition:.2s;z-index:30;
+    max-width:420px;
+  }
+  .toast.show{opacity:1;transform:none}
+  ::-webkit-scrollbar{width:10px;height:10px}
+  ::-webkit-scrollbar-thumb{background:#233329;border-radius:6px;border:2px solid transparent;background-clip:content-box}
+  ::-webkit-scrollbar-track{background:transparent}
+  @media (max-width:1180px){
+    .grid{grid-template-columns:1fr}
+    .home-grid{grid-template-columns:1fr}
+    .home-grid .card.span2{grid-column:auto}
+    .claim-grid{grid-template-columns:1fr}
+    main{grid-template-columns:1fr}
+    aside{display:none}
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <div class="logo">🌿</div>
+    <div>
+      <h1>花园管家 <span style="color:var(--text-faint);font-weight:400">GardenKeeper</span></h1>
+      <small>LOCAL CONSOLE</small>
+    </div>
+  </div>
+
+  <div class="spacer"></div>
+
+  <button class="btn" id="saveBtnTop">保存</button>
+  <button class="btn power stopped" id="powerBtn" disabled>启动</button>
+</header>
+
+<main>
+  <section class="modules">
+    <div class="toolbar">
+      <div class="tabs" id="tabs"><!-- 页签由 JS 渲染 --></div>
+    </div>
+
+    <div class="grid-scroll">
+      <div class="grid mode-all" id="grid"><!-- 卡片由 JS 渲染 --></div>
+    </div>
+  </section>
+
+  <aside>
+    <div class="panel">
+      <h3>连接状态</h3>
+      <div class="health"><span id="hRun" class="off">●</span> 挂机进程 <span id="hRunText" style="margin-left:auto;color:var(--text-faint)">读取中</span></div>
+      <div class="health"><span id="hLog" class="off">●</span> 运行日志 <span id="hLogText" style="margin-left:auto;color:var(--text-faint)">—</span></div>
+      <div class="health"><span id="hPid" class="off">●</span> 进程号 <span id="hPidText" style="margin-left:auto;color:var(--text-faint)">—</span></div>
+    </div>
+
+    <div class="panel">
+      <h3>地块概况</h3>
+      <div class="stat-grid">
+        <div class="stat"><b id="pEmpty">—</b><small>空地</small></div>
+        <div class="stat"><b id="pDry">—</b><small>缺水</small></div>
+        <div class="stat"><b id="pGrow">—</b><small>生长中</small></div>
+        <div class="stat"><b id="pMature">—</b><small>可收</small></div>
+      </div>
+      <div class="kv" style="margin-top:8px"><span>上一轮动作</span><span id="lastActions">—</span></div>
+      <div class="kv"><span>下一轮倒计时</span><span id="nextRound">—</span></div>
+    </div>
+
+    <div class="panel">
+      <h3>公会竞赛</h3>
+      <div class="kv"><span>本周剩余次数</span><span id="raceLeft">—</span></div>
+      <div class="kv"><span>执行时段</span><span id="raceWindow">—</span></div>
+      <div class="kv"><span>任务类型</span><span id="raceTypes">—</span></div>
+    </div>
+
+    <div class="panel">
+      <h3>最近一条日志</h3>
+      <div class="lastline" id="lastLine">—</div>
+    </div>
+  </aside>
+</main>
+
+<section class="logs">
+  <div class="log-bar">
+    <span style="font-size:12px;color:var(--text-dim);font-weight:600">运行日志</span>
+    <select class="mini" id="levelFilter" style="background:#0b1510;border:1px solid var(--line);color:var(--text);border-radius:7px;height:26px">
+      <option value="all">全部</option>
+      <option value="info">信息</option>
+      <option value="warn">告警</option>
+      <option value="err">错误</option>
+    </select>
+    <select class="mini" id="modFilter" style="background:#0b1510;border:1px solid var(--line);color:var(--text);border-radius:7px;height:26px">
+      <option value="all">所有模块</option>
+    </select>
+    <input class="log-search" id="logSearch" placeholder="搜索日志…">
+    <div class="log-tools">
+      <button class="btn mini ghost" id="pauseBtn">暂停</button>
+      <button class="btn mini ghost" id="clearBtn">清空</button>
+      <button class="btn mini ghost" id="exportBtn">导出</button>
+    </div>
+  </div>
+  <div id="logList"></div>
+</section>
+
+<div class="toast" id="toast"></div>
+
+<script>
+/* ================= 全局状态 ================= */
+var CFG = null;             // 当前配置 {version, modules:{...}}
+var CFG_MTIME = 0;          // 页面加载时的配置版本（防止旧页面覆盖新配置）
+var SCHEMA = [];            // 模块注册表（来自 modules.py）
+var LOG_MODULES = [];       // 日志分类规范（来自 modules.py，后端直接打在日志行上）
+var GROUPS = [];
+var QUALITIES = [];
+var FLOWERS = {};           // {品质: [{name, iid}]}
+var COUNTS = {};            // {品质: 已拥有数量}
+var FLOWER_UPDATED = '';
+var WATER = {};             // 水滴 / 水桶状态（来自 water_state.json）
+var RESIDENT_BONUS = {};    // 广告加成剩余时间（来自 resident_bonus_state.json）
+var RESIDENT_STATE = {};    // 各类型今日完成数与上限（来自 resident_state.json）
+var CUSTOMER_STATE = {};    // 顾客单今日已完成数与上限（来自 customer_orders_state.json）
+var RACE_STATE = {};        // 认领中的竞赛任务（来自 race_state.json）
+var GARDEN_USAGE = {};      // 当前地块使用情况（来自 land_usage_state.json）
+var SHOP_GIFT = {};         // 免费元宝礼包领取状态（来自 shop_gift_state.json）
+var WELFARE = {};           // 福利宝箱状态（来自 welfare_state.json）
+var RACKS = {};             // 花架售卖状态（来自 racks_state.json）
+var PEARL_FREE = {};        // 免费珍珠领取状态（来自 pearl_free_state.json）
+var PEARL_DRAW = {};        // 珍珠抽奖状态（来自 pearl_draw_state.json）
+var FEAST = {};             // 巧手烹糕状态（来自 feast_state.json）
+var SPOOL = {};             // 梳丝引线自动游玩状态（来自 spool_auto.py）
+var MEOW = {};              // 喵铺消消自动游玩状态（来自 meow_shop.py）
+var LAND_TOTAL = 0;         // 当前已拥有地块总数（来自 land_state.json）
+var SPEED_STATE = {};       // 加速卡状态：今日全部加速已用次数 + 拥有张数
+var CLEAN = {};             // Chrome 配置目录占用统计
+var CLEAN_RESULT = '';      // 最近一次清理结果
+var STATE = {running:false, pid:0, uptime:0, stats:{}};
+var dirty = false;
+var currentGroup = 'home';
+var busy = false;
+
+var grid = document.getElementById('grid');
+var saveBtn = document.getElementById('saveBtnTop');
+var powerBtn = document.getElementById('powerBtn');
+
+function $(id){ return document.getElementById(id); }
+
+function fetchJSON(url, opt){
+  return fetch(url, opt).then(function(r){ return r.json(); });
+}
+
+function toast(msg){
+  var el = $('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(toast._timer);
+  toast._timer = setTimeout(function(){ el.classList.remove('show'); }, 2200);
+}
+
+function fmt2(n){ return String(n).padStart(2,'0'); }
+
+// 账户余额显示：未知用 —，数字加千分位
+function fmtBal(v){
+  return (v === undefined || v === null || v === '') ? '—' : Number(v).toLocaleString();
+}
+
+function fmtHMS(sec){
+  sec = Math.max(0, Math.floor(Number(sec) || 0));
+  return fmt2(Math.floor(sec / 3600)) + ':' + fmt2(Math.floor(sec % 3600 / 60)) + ':' + fmt2(sec % 60);
+}
+
+function fmtSize(n){
+  n = Number(n) || 0;
+  if (n >= 1048576) return (n/1048576).toFixed(1) + ' MB';
+  if (n >= 1024) return Math.round(n/1024) + ' KB';
+  return n + ' B';
+}
+
+/* ================= 初始化 ================= */
+function init(){
+  Promise.all([fetchJSON('/api/config'), fetchJSON('/api/flowers'),
+               fetchJSON('/api/state'), fetchJSON('/api/water'),
+               fetchJSON('/api/shop/gift'), fetchJSON('/api/pearl/free'),
+               fetchJSON('/api/welfare'), fetchJSON('/api/racks'),
+               fetchJSON('/api/feast/state'), fetchJSON('/api/spool/status'),
+               fetchJSON('/api/meow/status'), fetchJSON('/api/cleanup')])
+    .then(function(res){
+      var cfgRes = res[0], flowerRes = res[1], stateRes = res[2], waterRes = res[3],
+          shopRes = res[4], pearlFreeRes = res[5], welfareRes = res[6], racksRes = res[7],
+          feastRes = res[8], spoolRes = res[9], meowRes = res[10],
+          cleanRes = res[11];
+      CFG = cfgRes.config;
+      CFG_MTIME = cfgRes.mtime || 0;
+      SCHEMA = cfgRes.modules || [];
+      LOG_MODULES = cfgRes.log_modules || [];
+      GROUPS = cfgRes.groups || [];
+      QUALITIES = cfgRes.qualities || [];
+      FLOWERS = flowerRes.flowers || {};
+      COUNTS = flowerRes.counts || {};
+      FLOWER_UPDATED = flowerRes.updated_at || '';
+      WATER = (waterRes && waterRes.water) || {};
+      SHOP_GIFT = (shopRes && shopRes.gift) || {};
+      PEARL_FREE = (pearlFreeRes && pearlFreeRes.free) || {};
+      PEARL_DRAW = (pearlFreeRes && pearlFreeRes.draw) || {};
+      WELFARE = (welfareRes && welfareRes.box) || {};
+      RACKS = racksRes || {};
+      FEAST = (feastRes && feastRes.state) || {};
+      SPOOL = spoolRes || {};
+      MEOW = meowRes || {};
+      CLEAN = cleanRes || {};
+      LAND_TOTAL = Number(cfgRes.land_total) || 0;
+      renderTabs();
+      render();
+      renderModFilter();
+      applyState(stateRes);
+      connectLogs();
+      setInterval(pollState, 2000);
+      setInterval(pollWater, 5000);
+      setInterval(pollResidentBonus, 5000);
+      setInterval(pollResidentState, 5000);
+      setInterval(pollCustomerState, 5000);
+      setInterval(pollRaceState, 5000);
+      setInterval(pollGardenUsage, 5000);
+      setInterval(pollShopGift, 10000);
+      setInterval(pollWelfare, 10000);
+      setInterval(pollRacks, 10000);
+      setInterval(pollPearlFree, 10000);
+      setInterval(pollFeast, 5000);
+      setInterval(pollSpool, 5000);
+      setInterval(pollMeow, 5000);
+      setInterval(loadSpeedState, 5000);
+      setInterval(tickNextRound, 1000);
+      setInterval(updateResidentBonusDom, 1000);
+      setInterval(updateShopGiftDom, 1000);
+      setInterval(updateWelfareDom, 1000);
+      setInterval(updateRacksDom, 1000);
+      setInterval(updateRaceDom, 1000);
+      pollResidentBonus();
+      pollResidentState();
+      pollCustomerState();
+      pollRaceState();
+      pollGardenUsage();
+      pollWelfare();
+      pollRacks();
+      pollFeast();
+      loadSpeedState();
+      setInterval(loadSpeedState, 30000);
+    })
+    .catch(function(e){
+      toast('读取配置失败：' + e);
+    });
+}
+
+function renderTabs(){
+  var el = $('tabs');
+  el.innerHTML = GROUPS.map(function(g){
+    return '<div class="tab' + (g[0] === currentGroup ? ' active' : '') +
+           '" data-g="' + g[0] + '">' + g[1] + '</div>';
+  }).join('');
+  el.querySelectorAll('.tab').forEach(function(tab){
+    tab.onclick = function(){
+      currentGroup = tab.dataset.g;
+      renderTabs();
+      render();
+    };
+  });
+}
+
+/* ================= 卡片渲染 ================= */
+function moduleById(id){
+  for (var i=0;i<SCHEMA.length;i++){ if (SCHEMA[i].id === id) return SCHEMA[i]; }
+  return null;
+}
+
+function modCfg(id){
+  if (!CFG.modules[id]) CFG.modules[id] = {enabled:true};
+  return CFG.modules[id];
+}
+
+function isEnabled(m){
+  if (m.no_switch) return true;
+  return modCfg(m.id).enabled !== false;
+}
+
+// 顾客单/居民单当日达到上限后，开关显示为关闭，次日 00:00 自动恢复。
+// 后端返回 paused 时直接用；老的接口没有 paused 字段时，按完成数/上限自行判断，
+// 避免必须重启控制台进程才生效。
+function residentsAllLimited(s){
+  var counts = (s && s.counts) || {}, limits = (s && s.limits) || {};
+  var types = modCfg('residents').types || [];
+  if (!types.length) return false;
+  for (var i = 0; i < types.length; i++){
+    var k = types[i];
+    if (k === 'normal') return false;       // 普通居民单没有游戏内每日上限
+    var l = Number(limits[k] || 0), c = Number(counts[k] || 0);
+    if (!l || c < l) return false;          // 还有未到上限的类型
+  }
+  return true;
+}
+
+function cardPaused(m){
+  if (m.id === 'orders'){
+    var o = CUSTOMER_STATE || {};
+    if (o.paused !== undefined) return !!o.paused;
+    var lim = Number(o.limit || 0), done = Number(o.done || 0);
+    return lim > 0 && done >= lim;
+  }
+  if (m.id === 'residents'){
+    var r = RESIDENT_STATE || {};
+    if (r.paused !== undefined) return !!r.paused;
+    return residentsAllLimited(r);
+  }
+  return false;
+}
+var LIMIT_PAUSED_TEXT = '今日已达上限，暂停至次日 00:00';
+
+function statusText(m){
+  if (m.custom === 'quality'){
+    var total = 0;
+    for (var q in COUNTS){ total += COUNTS[q] || 0; }
+    return '已拥有 ' + total + ' 种 · 更新于 ' + (FLOWER_UPDATED || '—');
+  }
+  if (m.custom === 'water'){
+    if (!isEnabled(m)) return '已关闭';
+    return waterStatusText();
+  }
+  if (m.custom === 'package'){
+    return '把当前代码（含页面与文档）打包到 dist/';
+  }
+  if (m.custom === 'cleanup'){
+    return CLEAN.ok
+      ? ('配置目录 ' + fmtSize(CLEAN.total || 0) + ' · 可清理 ' + fmtSize(CLEAN.cleanable || 0))
+      : '清理 Chrome 配置目录缓存（不动登录数据）';
+  }
+  if (m.id === 'welfare'){
+    return '手动领取 · 每小时恢复 1 次，最多存 8 次';
+  }
+  if (m.custom === 'racks'){
+    return racksStatusText();
+  }
+  if (m.custom === 'feast'){
+    if (!isEnabled(m)) return '已关闭';
+    return feastStatusText();
+  }
+  if (m.custom === 'spool'){
+    return spoolStatusText();
+  }
+  if (m.custom === 'meow'){
+    return meowStatusText();
+  }
+  if (!isEnabled(m)) return '已关闭';
+  if (!STATE.running) return '已启用 · 挂机未运行';
+  return '已启用 · 运行中';
+}
+
+function render(){
+  if (currentGroup === 'home'){
+    grid.className = 'home-grid';
+    grid.innerHTML = homeHtml();
+    updateWaterDom();
+    updateLayoutSum();
+    updateSpeedDom();
+    updateShopGiftDom();
+    updatePearlFreeDom();
+    updateRaceDom();
+    return;
+  }
+  grid.className = 'grid' + (currentGroup === 'all' ? ' mode-all' : '');
+  grid.innerHTML = SCHEMA.filter(function(m){
+    return currentGroup === 'all' || m.group === currentGroup;
+  }).map(cardHtml).join('');
+  SCHEMA.forEach(syncConditionals);
+  updateWaterDom();
+  updateResidentBonusDom();
+  updateLayoutSum();
+  updateSpeedDom();
+}
+
+/* ================= 首页总览 ================= */
+function homeRaceMetaText(){
+  var rc = modCfg('race');
+  var quota = (RACE_STATE && RACE_STATE.quota !== undefined) ? RACE_STATE.quota : '—';
+  return '本周剩余 ' + quota + ' 次 · ' + (rc.window || '—');
+}
+
+function homeLandText(){
+  return '已拥有 ' + (LAND_TOTAL || '—') + ' 块 · 在用 ' +
+    Number((GARDEN_USAGE || {}).total || 0) + ' 块';
+}
+
+function homeWaterStatsHtml(){
+  var w = WATER || {};
+  function cell(id, label, val, sub){
+    return '<div><b id="' + id + '">' + (val === undefined ? '—' : val) + '</b>' +
+           '<small>' + label + (sub ? ' ' + sub : '') + '</small></div>';
+  }
+  return '<div class="quality">' +
+    cell('wWater', '水滴', w.water, '/' + (w.cap || 65)) +
+    cell('wDry', '缺水', w.dry, '块') +
+    cell('wBuckets', '水桶', w.buckets, '/' + (w.bucket_max || 8)) +
+    cell('wToday', '今日收桶', w.bucket_today, '/' + (w.bucket_day_cap || 60)) +
+    cell('wAd', '今日广告', w.share_cnt, '/' + (w.ad_limit || 6)) +
+    '</div>';
+}
+
+function homeHtml(){
+  var g = modCfg('garden');
+  var mode = g.mode === 'stock' ? 'stock' : 'layout';
+  var autoWater = g.water !== false;
+  var gift = SHOP_GIFT || {};
+  var pearl = PEARL_FREE || {};
+  return '' +
+    '<div class="card span2" data-id="garden">' +
+      '<div class="card-head"><span class="card-title">鲜花种植</span><span class="card-tag">基础</span>' +
+        '<span class="home-sub" style="margin-left:auto" id="homeLand">' + esc(homeLandText()) + '</span>' +
+        '<label class="switch" style="margin:0 0 0 10px">' +
+          '<input type="checkbox"' + (modCfg('garden').enabled !== false ? ' checked' : '') + ' data-role="enable">' +
+          '<span class="slider"></span>' +
+        '</label>' +
+      '</div>' +
+      '<div class="card-body">' +
+        homeWaterStatsHtml() +
+        '<div class="mode-row" style="margin-top:10px"><span>种植模式</span>' +
+          '<div class="radio-group" data-id="garden" data-key="mode">' +
+            '<span class="radio' + (mode === 'layout' ? ' active' : '') + '" data-value="layout">布局登记</span>' +
+            '<span class="radio' + (mode === 'stock' ? ' active' : '') + '" data-value="stock">补库存</span>' +
+          '</div>' +
+          '<span style="margin-left:auto">自动浇水</span>' +
+          '<label class="switch" style="margin:0">' +
+            '<input type="checkbox"' + (autoWater ? ' checked' : '') +
+            ' data-id="garden" data-key="water" data-type="switch">' +
+            '<span class="slider"></span>' +
+          '</label>' +
+        '</div>' +
+        gardenUsageHtml() +
+        '<div class="card-action">' +
+          '<button class="btn mini primary" id="ripenAllBtn" data-role="garden-ripen" data-mode="all" title="看广告全部加速（每天 6 次），不消耗加速卡">全部加速卡</button>' +
+          '<button class="btn mini primary" id="ripenCardBtn" data-role="garden-ripen" data-mode="card" title="对每块已种鲜花使用加速卡催熟">加速卡</button>' +
+        '</div>' +
+      '</div>' +
+    '</div>' +
+    '<div class="card span2" data-id="race">' +
+      '<div class="card-head"><span class="card-title">公会竞赛</span><span class="card-tag">公会</span>' +
+        '<span class="home-sub" style="margin-left:auto" id="homeRaceMeta">' + esc(homeRaceMetaText()) + '</span>' +
+        '<label class="switch" style="margin:0 0 0 10px">' +
+          '<input type="checkbox"' + (modCfg('race').enabled !== false ? ' checked' : '') + ' data-role="enable">' +
+          '<span class="slider"></span>' +
+        '</label>' +
+      '</div>' +
+      '<div class="card-body"><div id="raceClaim">' + raceClaimBodyHtml() + '</div></div>' +
+    '</div>' +
+    '<div class="card span2">' +
+      '<div class="card-head"><span class="card-title">每日领取</span><span class="card-tag">一键</span></div>' +
+      '<div class="card-body">' +
+        '<div class="home-notes">' +
+          '<span>金币 <b id="homeCoin">' + fmtBal(SPEED_STATE.coin) + '</b></span>' +
+          '<span>元宝 <b id="homeYuanbao">' + fmtBal(SPEED_STATE.yuanbao !== undefined ? SPEED_STATE.yuanbao : gift.yuanbao) + '</b></span>' +
+          '<span>花坊币 <b id="homeFlowerCoin">' + fmtBal(SPEED_STATE.flower_coin) + '</b></span>' +
+          '<span>加速卡 <b id="homeCard">' + fmtBal(SPEED_STATE.card_num) + '</b></span>' +
+          '<span>珍珠 <b id="homePearl">' + fmtBal(SPEED_STATE.pearl !== undefined ? SPEED_STATE.pearl : pearl.pearl) + '</b></span>' +
+        '</div>' +
+        '<div class="claim-grid">' +
+          '<div class="claim-row">' +
+            '<button class="btn mini primary" data-role="shop-gift">商城领元宝</button>' +
+            '<span class="home-sub" id="shopGiftStatus">' + esc(shopGiftText()) + '</span>' +
+          '</div>' +
+          '<div class="claim-row">' +
+            '<button class="btn mini primary" data-role="pearl-free">免费珍珠领取</button>' +
+            '<span class="home-sub" id="pearlFreeStatus">' + esc(pearlFreeText()) + '</span>' +
+          '</div>' +
+          '<div class="claim-row">' +
+            '<button class="btn mini primary" data-role="welfare-draw">福利宝箱抽奖</button>' +
+            '<span class="home-sub" data-role="welfare-status">' + esc(welfareStatusText()) + '</span>' +
+          '</div>' +
+        '</div>' +
+      '</div>' +
+    '</div>';
+}
+
+function updateSpeedDom(){
+  var s = SPEED_STATE || {};
+  var d = new Date();
+  var ymd = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') +
+            '-' + String(d.getDate()).padStart(2, '0');
+  var used = (s.date === ymd) ? Number(s.share_used || 0) : 0;
+  var limit = Number(s.share_limit || 6);
+  var left = Math.max(0, limit - used);
+  var a = document.getElementById('ripenAllBtn');
+  if (a) a.textContent = '全部加速卡（剩 ' + left + '/' + limit + '）';
+  var c = document.getElementById('ripenCardBtn');
+  if (c) c.textContent = '加速卡（' + Number(s.card_num || 0) + ' 张）';
+  // 每日领取卡上的账户余额
+  [['homeCoin', s.coin], ['homeYuanbao', s.yuanbao],
+   ['homeFlowerCoin', s.flower_coin], ['homeCard', s.card_num],
+   ['homePearl', s.pearl]].forEach(function(p){
+    var el = document.getElementById(p[0]);
+    if (el && p[1] !== undefined) el.textContent = fmtBal(p[1]);
+  });
+}
+
+function loadSpeedState(){
+  return fetch('/api/garden/speed', {cache: 'no-store'})
+    .then(function(r){ return r.json(); })
+    .then(function(d){ if (d && d.ok){ SPEED_STATE = d; updateSpeedDom(); } })
+    .catch(function(){});
+}
+
+function updateLayoutSum(){
+  var el = document.getElementById('layoutLimit');
+  if (!el) return;
+  var rows = modCfg('garden').layout || [];
+  var sum = rows.reduce(function(a, r){ return a + Number((r && r.plots) || 0); }, 0);
+  var over = LAND_TOTAL > 0 && sum > LAND_TOTAL;
+  el.textContent = LAND_TOTAL > 0
+    ? ('地块合计 ' + sum + ' / ' + LAND_TOTAL + ' 块')
+    : ('地块合计 ' + sum + ' 块');
+  el.style.color = over ? 'var(--err)' : 'var(--text-faint)';
+}
+
+function cardHtml(m){
+  var enabled = isEnabled(m);
+  var paused = cardPaused(m);
+  var shown = enabled && !paused;
+  var body = m.custom === 'quality' ? qualityHtml()
+           : m.custom === 'water' ? waterHtml()
+           : m.custom === 'shop' ? shopHtml()
+           : m.custom === 'pearls' ? paramsHtml(m) + pearlsActionHtml()
+           : m.custom === 'feast' ? paramsHtml(m) + feastHtml()
+           : m.custom === 'spool' ? spoolHtml()
+           : m.custom === 'meow' ? meowHtml()
+           : m.custom === 'package' ? packageHtml()
+           : m.custom === 'cleanup' ? cleanupHtml()
+           : m.custom === 'welfare' ? welfareHtml()
+           : m.custom === 'racks' ? racksHtml() + paramsHtml(m)
+           : m.custom === 'residents' ? paramsHtml(m,
+               '<div class="card-action">' +
+                 '<button class="btn mini primary" data-role="resident-bonus">看广告得加成</button>' +
+                 '<span id="residentBonusStatus" style="font-size:12px;color:var(--text-faint);align-self:center">加成：—</span>' +
+               '</div>' +
+               '<div class="lastline" id="residentAdGain"' +
+                 (residentAdGainText() ? '' : ' style="display:none"') + '>' +
+                 esc(residentAdGainText()) + '</div>')
+           : m.id === 'orders' ? paramsHtml(m,
+               '<div class="lastline" id="customerDone">' + esc(customerDoneText()) + '</div>')
+           : m.id === 'race' ? raceHtml() + paramsHtml(m)
+           : m.id === 'garden' ? gardenUsageHtml() + paramsHtml(m,
+               '<div class="card-action">' +
+                 '<button class="btn mini primary" id="ripenAllBtn" data-role="garden-ripen" data-mode="all" title="看广告全部加速（每天 6 次），不消耗加速卡">全部加速卡</button>' +
+                 '<button class="btn mini primary" id="ripenCardBtn" data-role="garden-ripen" data-mode="card" title="对每块已种鲜花使用加速卡催熟">加速卡</button>' +
+               '</div>')
+           : paramsHtml(m);
+  return '' +
+    '<div class="card' + (shown ? '' : ' disabled') + '" data-id="' + m.id + '">' +
+      '<div class="card-head">' +
+        '<span class="card-title">' + m.name + '</span>' +
+        '<span class="card-tag">' + m.tag + '</span>' +
+        (m.no_switch ? '' :
+          '<label class="switch"' + (paused ? ' title="今日已达上限，次日 00:00 自动恢复"' : '') + '>' +
+          '<input type="checkbox" ' + (shown ? 'checked' : '') + (paused ? ' disabled' : '') +
+          ' data-role="enable"><span class="slider"></span></label>') +
+      '</div>' +
+      '<div class="card-status">' + (paused ? LIMIT_PAUSED_TEXT : statusText(m)) + '</div>' +
+      body +
+    '</div>';
+}
+
+function waterStatusText(){
+  var w = WATER || {};
+  if (!w.updated_at) return '等待挂机写入状态（需开启自动浇水）';
+  return '水滴 ' + (w.water || 0) + '/' + (w.cap || 65) +
+         ' · 缺水 ' + (w.dry || 0) + ' 块' +
+         ' · 水桶 ' + (w.buckets || 0) + '/' + (w.bucket_max || 8);
+}
+
+function freeWaterText(w){
+  var periods = w.free_periods || [];
+  var claimed = w.free_claimed || [];
+  if (!periods.length) return '送水人：暂无数据';
+  var parts = periods.map(function(p, i){
+    var state = claimed[i] ? '已领' : (w.free_active === i ? '可领' : '未领');
+    return p[0] + '-' + p[1] + ' ' + state;
+  });
+  return '送水人：' + parts.join(' · ') + '（每次 +' + (w.free_reward || 30) + ' 滴）';
+}
+
+function waterHtml(){
+  var w = WATER || {};
+  function cell(id, label, val, sub){
+    return '<div><b id="' + id + '">' + (val === undefined ? '—' : val) + '</b>' +
+           '<small>' + label + (sub ? ' ' + sub : '') + '</small></div>';
+  }
+  var cells =
+    cell('wWater', '水滴', w.water, '/' + (w.cap || 65)) +
+    cell('wDry', '缺水', w.dry, '块') +
+    cell('wBuckets', '水桶', w.buckets, '/' + (w.bucket_max || 8)) +
+    cell('wToday', '今日收桶', w.bucket_today, '/' + (w.bucket_day_cap || 60)) +
+    cell('wAd', '今日广告', w.share_cnt, '/' + (w.ad_limit || 6));
+  return '' +
+    '<div class="card-body">' +
+      '<div class="quality">' + cells + '</div>' +
+      '<div class="lastline" id="wMeta">' +
+        (w.updated_at ? ('更新于 ' + w.updated_at + ' · 下一桶 ' + (w.bucket_next_cd === undefined ? '—' : w.bucket_next_cd + 's')) : '暂无数据') +
+      '</div>' +
+      '<div class="lastline" id="wFree">' + freeWaterText(w) + '</div>' +
+      '<div class="card-action">' +
+        '<button class="btn mini primary" data-role="water-collect">收取水桶</button>' +
+      '</div>' +
+      '<div class="lastline" id="wNote">' + (w.note || '') + '</div>' +
+    '</div>';
+}
+
+function updateWaterDom(){
+  var w = WATER || {};
+  var map = {wWater: w.water, wDry: w.dry, wBuckets: w.buckets,
+             wToday: w.bucket_today, wAd: w.share_cnt};
+  for (var id in map){
+    var el = document.getElementById(id);
+    if (el) el.textContent = (map[id] === undefined ? '—' : map[id]);
+  }
+  var meta = document.getElementById('wMeta');
+  if (meta){
+    meta.textContent = w.updated_at
+      ? ('更新于 ' + w.updated_at + ' · 下一桶 ' + (w.bucket_next_cd === undefined ? '—' : w.bucket_next_cd + 's'))
+      : '暂无数据';
+  }
+  var free = document.getElementById('wFree');
+  if (free) free.textContent = freeWaterText(w);
+  var note = document.getElementById('wNote');
+  if (note) note.textContent = w.note || '';
+  var card = grid.querySelector('.card[data-id="water"]');
+  if (card){
+    var cs = card.querySelector('.card-status');
+    if (cs) cs.textContent = waterStatusText();
+  }
+}
+
+function pollWater(){
+  fetchJSON('/api/water').then(function(j){
+    if (!j || !j.ok) return;
+    WATER = j.water || {};
+    updateWaterDom();
+  }).catch(function(){});
+}
+
+function residentBonusText(){
+  var b = RESIDENT_BONUS || {};
+  if (b.bot_running === false) return '加成：挂机未运行';
+  if (b.ok === false) return '加成：未知';
+  if (b.active){
+    var left = b.endTime ? Math.round((b.endTime - Date.now()) / 1000) : (b.remainSec || 0);
+    left = Math.max(0, left);
+    if (left > 0) return '剩余 ' + fmtHMS(left);
+    return '加成：已结束';
+  }
+  return b.updated_at ? '加成：未生效' : '加成：—';
+}
+
+function residentAdGainText(){
+  var ad = (RESIDENT_BONUS && RESIDENT_BONUS.ad) || {};
+  var d = new Date();
+  var ymd = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') +
+            '-' + String(d.getDate()).padStart(2, '0');
+  var today = (ad.today_date === ymd) ? Number(ad.today_gain || 0) : 0;
+  // 今天没统计到广告元宝就不显示这一行
+  return today > 0 ? ('普通居民单看广告领元宝：' + today) : '';
+}
+
+function updateResidentBonusDom(){
+  var el = document.getElementById('residentBonusStatus');
+  if (el) el.textContent = residentBonusText();
+  var adEl = document.getElementById('residentAdGain');
+  if (adEl){
+    var txt = residentAdGainText();
+    adEl.textContent = txt;
+    adEl.style.display = txt ? '' : 'none';
+  }
+}
+
+function pollResidentBonus(){
+  fetchJSON('/api/residents/bonus').then(function(j){
+    if (!j || !j.ok) return;
+    RESIDENT_BONUS = j;
+    updateResidentBonusDom();
+  }).catch(function(){});
+}
+
+function residentTypeCount(kind){
+  var s = RESIDENT_STATE || {};
+  var counts = s.counts || {}, limits = s.limits || {};
+  if (counts[kind] === undefined) return '今日 —';
+  var c = Number(counts[kind]) || 0;
+  var l = Number(limits[kind]) || 0;
+  return l > 0 ? ('今日 ' + c + '/' + l) : ('今日 ' + c);
+}
+
+function residentTypeFull(kind){
+  var s = RESIDENT_STATE || {};
+  var counts = s.counts || {}, limits = s.limits || {};
+  var l = Number(limits[kind]) || 0;
+  return l > 0 && Number(counts[kind] || 0) >= l;
+}
+
+function updateResidentTypeDom(){
+  document.querySelectorAll('[data-count-for]').forEach(function(el){
+    var kind = el.dataset.countFor;
+    var full = residentTypeFull(kind);
+    el.textContent = residentTypeCount(kind);
+    el.classList.toggle('limit', full);
+    var chip = el.parentElement && el.parentElement.querySelector('.mchip');
+    if (chip){
+      chip.classList.toggle('limit', full);
+      chip.title = full ? '今日已达上限，暂停处理至次日 00:00' : '';
+    }
+  });
+}
+
+function pollResidentState(){
+  fetchJSON('/api/residents/state').then(function(j){
+    if (!j || !j.ok) return;
+    RESIDENT_STATE = j;
+    updateResidentTypeDom();
+    renderStatuses();
+  }).catch(function(){});
+}
+
+function customerDoneText(){
+  var s = CUSTOMER_STATE || {};
+  if (s.limit === undefined || s.limit === null) return '今日已完成 —';
+  return '今日已完成 ' + Number(s.done || 0) + '/' + Number(s.limit || 0);
+}
+
+function updateCustomerDoneDom(){
+  var el = document.getElementById('customerDone');
+  if (el) el.textContent = customerDoneText();
+}
+
+function pollCustomerState(){
+  fetchJSON('/api/orders/state').then(function(j){
+    if (!j || !j.ok) return;
+    CUSTOMER_STATE = j;
+    updateCustomerDoneDom();
+    renderStatuses();
+  }).catch(function(){});
+}
+
+function raceClaimBodyHtml(){
+  var s = RACE_STATE || {};
+  var mine = s.mine || [];
+  if (!mine.length){
+    var note = s.note ? ('（' + s.note + '）') : '';
+    return '<span style="color:var(--text-faint)">当前无认领中的任务' + esc(note) + '</span>';
+  }
+  var alertCnt = 0;
+  var html = mine.map(function(t){
+    var exp = Number(t.expireAt || 0);
+    var left = exp ? Math.max(0, Math.round((exp - Date.now()) / 1000)) : null;
+    var cls = '', badge = '';
+    if (exp && exp <= Date.now()){
+      cls = ' alert'; badge = ' · 已超时'; alertCnt++;
+    } else if (left !== null && left <= 600){
+      cls = ' alert'; badge = ' · 即将超时'; alertCnt++;
+    } else if (left !== null && left <= 1800){
+      cls = ' warn'; badge = ' · 剩余不足 30 分钟';
+    }
+    var leftTxt = (left === null) ? '—' : fmtHMS(left);
+    return '<div class="race-task' + cls + '"><div><b>' + esc(t.typeName || '竞赛任务') + '</b> · ' +
+      esc(t.label || '') + '（' + Number(t.score || 0) + ' 分）</div>' +
+      '<div class="race-sub">剩余 ' + leftTxt + ' · 进度 ' +
+      Number(t.finish || 0) + '/' + Number(t.target || 0) + badge + '</div></div>';
+  }).join('');
+  if (alertCnt){
+    html = '<div style="font-size:11px;color:var(--err);margin-bottom:4px">⚠ ' + alertCnt +
+      ' 个任务即将超时，请尽快完成</div>' + html;
+  }
+  return html;
+}
+
+function raceHtml(){
+  return '<div class="lastline" id="raceClaim">' + raceClaimBodyHtml() + '</div>';
+}
+
+function updateRaceDom(){
+  var el = document.getElementById('raceClaim');
+  if (el) el.innerHTML = raceClaimBodyHtml();
+  var meta = document.getElementById('homeRaceMeta');
+  if (meta) meta.textContent = homeRaceMetaText();
+}
+
+function pollRaceState(){
+  fetchJSON('/api/race/state').then(function(j){
+    if (!j || !j.ok) return;
+    RACE_STATE = j;
+    updateRaceDom();
+  }).catch(function(){});
+}
+
+function gardenUsageBodyHtml(){
+  var u = GARDEN_USAGE || {};
+  var rows = u.rows || [];
+  if (!rows.length) return '<span style="color:var(--text-faint)">地块使用：暂无数据</span>';
+  var head = '<div class="usage-row head"><span>品种</span><span>地块数</span><span>收获周期</span><span>距下次收获</span><span>剩收次数</span><span>催熟</span></div>';
+  var body = rows.map(function(r){
+    var left = (r.remainingSec === null || r.remainingSec === undefined)
+      ? '—' : fmtHMS(Number(r.remainingSec));
+    var cnt = (r.leftCnt === null || r.leftCnt === undefined) ? '—' : Number(r.leftCnt);
+    var fid = Number(r.flowerId || 0);
+    var btn = fid
+      ? '<button class="btn mini ghost" data-role="speed-flower" data-fid="' + fid +
+        '" title="用加速卡催熟该鲜花">加速</button>'
+      : '—';
+    return '<div class="usage-row"><span>' + esc(r.name || '') + '</span><span>' +
+      Number(r.plots || 0) + ' 块</span><span>' + esc(r.growTime || '—') + '</span><span>' +
+      left + '</span><span>' + cnt + '</span><span>' + btn + '</span></div>';
+  }).join('');
+  return '<div style="font-size:10px;color:var(--text-faint);margin-bottom:2px">地块使用 ' +
+    Number(u.total || 0) + ' 块</div><div class="usage-table">' + head + body + '</div>';
+}
+
+function gardenUsageHtml(){
+  return '<div class="lastline" id="gardenUsage">' + gardenUsageBodyHtml() + '</div>';
+}
+
+function updateGardenUsageDom(){
+  var el = document.getElementById('gardenUsage');
+  if (el) el.innerHTML = gardenUsageBodyHtml();
+  var land = document.getElementById('homeLand');
+  if (land) land.textContent = homeLandText();
+}
+
+function pollGardenUsage(){
+  fetchJSON('/api/garden/usage').then(function(j){
+    if (!j || !j.ok) return;
+    GARDEN_USAGE = j;
+    updateGardenUsageDom();
+  }).catch(function(){});
+}
+
+function qualityHtml(){
+  var cells = QUALITIES.map(function(q){
+    return '<div><b>' + (COUNTS[q] || 0) + '</b><small>' + q + '</small></div>';
+  }).join('');
+  return '' +
+    '<div class="card-body">' +
+      '<div class="quality">' + cells + '</div>' +
+      '<div class="card-action">' +
+        '<button class="btn mini ghost" data-role="refresh-flowers">刷新统计</button>' +
+        '<button class="btn mini ghost" data-role="export-flowers">导出清单</button>' +
+      '</div>' +
+    '</div>';
+}
+
+function shopGiftCooldown(){
+  var g = SHOP_GIFT || {};
+  var last = Number(g.last_ok_at || 0);
+  if (!last) return 0;
+  var d = new Date(last * 1000), n = new Date();
+  // 礼包次数每日 0 点重置，昨天的冷却不再拦截今天
+  if (d.getFullYear() !== n.getFullYear() || d.getMonth() !== n.getMonth() ||
+      d.getDate() !== n.getDate()) return 0;
+  return Math.max(0, Math.round(last + 7200 - Date.now() / 1000));
+}
+
+function shopGiftSoldOut(){
+  var g = SHOP_GIFT || {};
+  return g.hasBuy !== undefined && g.buyLimit !== undefined &&
+         Number(g.buyLimit) > 0 && Number(g.hasBuy) >= Number(g.buyLimit);
+}
+
+function shopGiftText(){
+  var g = SHOP_GIFT || {};
+  var limit = Number(g.buyLimit || 4);
+  var done = Number(g.hasBuy || 0);
+  var cnt = '已领 ' + done + '/' + limit;
+  if (shopGiftSoldOut()) return cnt + ' · 已售罄';
+  var cd = shopGiftCooldown();
+  if (cd > 0) return cnt + ' · 下次领取 ' + fmtHMS(cd);
+  if (g.ok === false && g.last_error) return cnt + ' · 上次失败：' + g.last_error;
+  return cnt + ' · 可领取';
+}
+
+function updateShopGiftDom(){
+  var el = document.getElementById('shopGiftStatus');
+  if (el) el.textContent = shopGiftText();
+  var yb = document.getElementById('homeYuanbao');
+  if (yb){
+    var yuanbao = SPEED_STATE.yuanbao !== undefined ? SPEED_STATE.yuanbao
+      : (SHOP_GIFT && SHOP_GIFT.yuanbao !== undefined ? SHOP_GIFT.yuanbao : undefined);
+    yb.textContent = fmtBal(yuanbao);
+  }
+  var btn = document.querySelector('[data-role="shop-gift"]');
+  if (btn && btn.dataset.busy !== '1'){
+    btn.disabled = shopGiftSoldOut() || shopGiftCooldown() > 0;
+  }
+}
+
+function shopHtml(){
+  return '' +
+    '<div class="card-body">' +
+      '<div class="card-action">' +
+        '<button class="btn mini primary" data-role="shop-gift">免费元宝礼包</button>' +
+        '<span id="shopGiftStatus" style="font-size:12px;color:var(--text-faint);align-self:center">' + esc(shopGiftText()) + '</span>' +
+      '</div>' +
+    '</div>';
+}
+
+function pollShopGift(){
+  fetchJSON('/api/shop/gift').then(function(j){
+    if (!j || !j.ok) return;
+    SHOP_GIFT = j.gift || {};
+    updateShopGiftDom();
+  }).catch(function(){});
+}
+
+/* ---- 福利宝箱：只手动抽奖，状态显示 x/8 + 下次恢复倒计时 ---- */
+function welfareLeft(){
+  return Math.max(0, Number((WELFARE || {}).drawCnt || 0));
+}
+function welfareMax(){
+  return Number((WELFARE || {}).max || 8);
+}
+function welfareNextSec(){
+  var at = Number((WELFARE || {}).next_at || 0);
+  return at ? Math.max(0, Math.round(at - Date.now() / 1000)) : 0;
+}
+function welfareStatusText(){
+  var b = WELFARE || {};
+  if (!b.updated_at) return '等待挂机写入状态';
+  var max = welfareMax(), cnt = welfareLeft();
+  if (cnt >= max) return cnt + '/' + max + ' · 已满';
+  var cd = welfareNextSec();
+  return cnt + '/' + max + (cd > 0 ? ' · 下次 +1 ' + fmtHMS(cd) : ' · 可抽奖');
+}
+function updateWelfareDom(){
+  var nodes = document.querySelectorAll('[data-role="welfare-status"]');
+  for (var i = 0; i < nodes.length; i++) nodes[i].textContent = welfareStatusText();
+  var btns = document.querySelectorAll('[data-role="welfare-draw"]');
+  var empty = !!(WELFARE && WELFARE.updated_at) && welfareLeft() <= 0;
+  for (var j = 0; j < btns.length; j++){
+    if (btns[j].dataset.busy !== '1') btns[j].disabled = empty;
+  }
+}
+function welfareHtml(){
+  return '<div class="card-body"><div class="card-action">' +
+    '<button class="btn mini primary" data-role="welfare-draw">抽奖</button>' +
+    '<span style="font-size:12px;color:var(--text-faint);align-self:center" data-role="welfare-status">' +
+    esc(welfareStatusText()) + '</span>' +
+    '</div></div>';
+}
+function pollWelfare(){
+  fetchJSON('/api/welfare').then(function(j){
+    if (!j || !j.ok) return;
+    WELFARE = j.box || {};
+    updateWelfareDom();
+  }).catch(function(){});
+}
+
+/* ---- 花艺售卖：台位在售的花艺与剩余倒计时 ---- */
+function racksStatusText(){
+  var rs = (RACKS || {}).racks || [];
+  if (!rs.length) return '等待挂机写入花架状态';
+  var selling = 0, ready = 0, empty = 0;
+  for (var i = 0; i < rs.length; i++){
+    if (rs[i].state === 2) ready++;
+    else if (rs[i].state === 0) empty++;
+    else selling++;
+  }
+  return '在售 ' + selling + ' 台 · 待收 ' + ready + ' 台 · 空台 ' + empty + ' 台';
+}
+function rackText(r){
+  if (r.state === 0) return '空台';
+  if (r.state === 2) return '待收 ' + Number(r.money || 0) + ' 金币';
+  var end = Number(r.end_at || 0);
+  var left = end ? Math.max(0, Math.round(end - Date.now() / 1000)) : 0;
+  var base = (r.name || ('花艺' + r.iid)) + ' ×' + Number(r.num || 0);
+  return end ? (base + ' · ' + fmtHMS(left)) : base;
+}
+function racksHtml(){
+  var rs = (RACKS || {}).racks || [];
+  if (!rs.length){
+    return '<div class="card-body"><div style="font-size:12px;color:var(--text-faint)">等待挂机写入花架状态</div></div>';
+  }
+  var html = '<div class="card-body" style="display:flex;flex-direction:column;gap:5px">';
+  for (var i = 0; i < rs.length; i++){
+    var r = rs[i];
+    html += '<div style="display:flex;justify-content:space-between;font-size:12px">' +
+      '<span style="color:var(--text-faint)">台' + r.id + '</span>' +
+      '<span data-rack-text="' + r.id + '" style="color:var(--text-dim)">' + esc(rackText(r)) + '</span>' +
+      '</div>';
+  }
+  html += '<div style="font-size:11px;color:var(--text-faint);margin-top:2px">更新于 ' +
+    esc((RACKS || {}).updated_at || '—') + '</div></div>';
+  return html;
+}
+function updateRacksDom(){
+  var rs = (RACKS || {}).racks || [];
+  for (var i = 0; i < rs.length; i++){
+    var r = rs[i];
+    var nodes = document.querySelectorAll('[data-rack-text="' + r.id + '"]');
+    for (var j = 0; j < nodes.length; j++) nodes[j].textContent = rackText(r);
+  }
+  var head = document.querySelector(".card[data-id='racks'] .card-status");
+  if (head) head.textContent = racksStatusText();
+}
+function pollRacks(){
+  fetchJSON('/api/racks').then(function(j){
+    if (!j || !j.ok) return;
+    RACKS = j;
+    updateRacksDom();
+  }).catch(function(){});
+}
+
+function pearlFreeText(){
+  var f = PEARL_FREE || {};
+  var limit = Number(f.limit || 2);
+  var used = Number(f.used || 0);
+  var cnt = '已领 ' + used + '/' + limit;
+  if (limit && used >= limit) return cnt + ' · 今日已领满';
+  if (f.ok === false && f.last_error) return cnt + ' · 上次失败：' + f.last_error;
+  return cnt + ' · 剩余 ' + Math.max(0, limit - used) + ' 次';
+}
+
+function pearlDrawText(){
+  var d = PEARL_DRAW || {};
+  var cfgBudget = Number(d.config_budget || 0);
+  var budget = Number(d.budget || cfgBudget);
+  var spent = Number(d.spent || 0);
+  if (d.active) return '抽奖中 ' + spent + '/' + budget + ' 珍珠';
+  var next = '下次预算 ' + (cfgBudget || budget) + ' 珍珠';
+  if (d.stop_reason === 'hit'){
+    var hits = d.hits || [];
+    var hit = hits.length ? hits[hits.length - 1] : null;
+    return '上次已中 ' + (hit ? hit.name + '×' + hit.count : '大奖') +
+           '，点击可再次抽奖（' + next + '）';
+  }
+  if (d.stop_reason === 'budget') return '上次预算 ' + budget + ' 珍珠已用完，点击可再次抽奖';
+  if (d.stop_reason === 'no_pearl') return '珍珠不足：' + (d.last_error || '') + '，' + next;
+  if (d.stop_reason === 'error') return '上次失败：' + (d.last_error || '') + '，' + next;
+  return '每次预算 ' + (cfgBudget || budget) + ' 珍珠 · 抽中 188 元宝 / 180 水滴 / 180 花坊币即停';
+}
+
+function pearlsActionHtml(){
+  return '' +
+    '<div class="field full" style="flex-direction:row;align-items:center;gap:10px">' +
+      '<button class="btn mini primary" data-role="pearl-draw">珍珠抽奖</button>' +
+      '<span id="pearlDrawStatus" style="font-size:12px;color:var(--text-faint)">' + esc(pearlDrawText()) + '</span>' +
+    '</div>';
+}
+
+function updatePearlFreeDom(){
+  var el = document.getElementById('pearlFreeStatus');
+  if (el) el.textContent = pearlFreeText();
+  var del = document.getElementById('pearlDrawStatus');
+  if (del) del.textContent = pearlDrawText();
+  var pearl = document.getElementById('homePearl');
+  if (pearl){
+    var pearlNum = SPEED_STATE.pearl !== undefined ? SPEED_STATE.pearl
+      : (PEARL_FREE && PEARL_FREE.pearl !== undefined ? PEARL_FREE.pearl : undefined);
+    pearl.textContent = fmtBal(pearlNum);
+  }
+  var btn = document.querySelector('[data-role="pearl-free"]');
+  if (btn && btn.dataset.busy !== '1'){
+    var limit = Number(PEARL_FREE.limit || 2);
+    var used = Number(PEARL_FREE.used || 0);
+    btn.disabled = limit > 0 && used >= limit;
+  }
+}
+
+function pollPearlFree(){
+  fetchJSON('/api/pearl/free').then(function(j){
+    if (!j || !j.ok) return;
+    PEARL_FREE = j.free || {};
+    PEARL_DRAW = j.draw || {};
+    updatePearlFreeDom();
+  }).catch(function(){});
+}
+
+/* ================= 巧手烹糕 ================= */
+function feastStatusText(){
+  var s = FEAST || {};
+  var txt = '材料 ' + (s.material === undefined ? '—' : s.material) + ' 份';
+  if (s.active){
+    var t = Number(s.times || 0);
+    txt += ' · 制作中 ' + Number(s.played || 0) + (t > 0 ? '/' + t : '') + ' 局';
+  } else if (s.stop_reason === 'done'){
+    txt += ' · 上次已完成 ' + Number(s.played || 0) + ' 局';
+  } else if (s.stop_reason === 'material'){
+    txt += ' · 上次因材料不足停止';
+  } else if (s.stop_reason === 'error'){
+    txt += ' · 上次失败：' + (s.last_error || '未知错误');
+  } else if (s.config_times !== undefined){
+    txt += ' · 每次点击制作 ' + (Number(s.config_times) > 0 ? s.config_times + ' 局' : '到材料用完');
+  }
+  if (s.last_reward) txt += ' · 上次奖励 ' + s.last_reward;
+  return txt;
+}
+
+function feastHtml(){
+  return '' +
+    '<div class="field full" style="flex-direction:row;align-items:center;gap:10px">' +
+      '<button class="btn mini primary" data-role="feast-start">开始制作</button>' +
+      '<span id="feastStatus" style="font-size:12px;color:var(--text-faint)">' + esc(feastStatusText()) + '</span>' +
+    '</div>';
+}
+
+function updateFeastDom(){
+  var el = document.getElementById('feastStatus');
+  if (el) el.textContent = feastStatusText();
+  var head = document.querySelector(".card[data-id='feast'] .card-status");
+  var m = moduleById('feast');
+  if (head && m) head.textContent = statusText(m);
+}
+
+function pollFeast(){
+  fetchJSON('/api/feast/state').then(function(j){
+    if (!j || !j.ok) return;
+    FEAST = j.state || {};
+    updateFeastDom();
+  }).catch(function(){});
+}
+
+/* ================= 梳丝引线（自动游玩真实活动） ================= */
+function spoolStatusText(){
+  var s = SPOOL || {};
+  if (s.ok === false) return '未就绪：' + (s.error || '请先打开游戏页面');
+  var l = s.last || {};
+  if (s.running){
+    var txt = '运行中';
+    if (l.step !== undefined) txt += ' · 第 ' + l.step + ' 步';
+    if (l.score !== undefined) txt += ' · 本局 ' + l.score + ' 分';
+    if (l.vit !== undefined) txt += ' · 体力 ' + l.vit;
+    return txt;
+  }
+  if (s.note) return s.note;
+  if (!s.running && l.vit === 0) return '已停止 · 体力不足（体力 0）';
+  if (l.step !== undefined){
+    return '已停止 · 上次第 ' + l.step + ' 步 · 本局 ' + (l.score || 0) + ' 分';
+  }
+  return '未开始 · 点击「开始」自动游玩';
+}
+
+function spoolHtml(){
+  return '' +
+    '<div class="field full" style="flex-direction:row;align-items:center;gap:8px;flex-wrap:wrap">' +
+      '<button class="btn mini primary" data-role="spool-start">开始</button>' +
+      '<button class="btn mini" data-role="spool-stop">停止</button>' +
+      '<span id="spoolStatus" style="font-size:12px;color:var(--text-faint)">' + esc(spoolStatusText()) + '</span>' +
+    '</div>';
+}
+
+function updateSpoolDom(){
+  var el = document.getElementById('spoolStatus');
+  if (el) el.textContent = spoolStatusText();
+  var head = document.querySelector(".card[data-id='spool'] .card-status");
+  var m = moduleById('spool');
+  if (head && m) head.textContent = statusText(m);
+}
+
+function pollSpool(){
+  fetchJSON('/api/spool/status').then(function(j){
+    if (!j) return;
+    SPOOL = j;
+    updateSpoolDom();
+  }).catch(function(){});
+}
+
+/* ================= 喵铺消消（游戏） ================= */
+
+function meowStatusText(){
+  var s = MEOW || {};
+  if (!s.ok) return '未就绪';
+  if (s.running){
+    var txt = '运行中';
+    if (s.games_plan) txt += ' · 第 ' + (s.games_done || 0) + '/' + s.games_plan + ' 局';
+    var l = s.last || {};
+    if (l.score !== undefined && l.score !== null) txt += ' · 当前 ' + l.score + ' 分';
+    if (l.vit !== undefined && l.vit !== null) txt += ' · 体力 ' + l.vit;
+    if (s.moves) txt += ' · 已走 ' + s.moves + ' 步';
+    return txt;
+  }
+  if (s.note) return '已停止 · ' + s.note;
+  var last = s.last || {};
+  if (last.vit !== undefined && last.vit !== null){
+    return '未开始 · 体力 ' + last.vit;
+  }
+  return '未开始 · 点击「开始」自动游玩';
+}
+
+function meowHtml(){
+  return '' +
+    '<div class="field full" style="flex-direction:row;align-items:center;gap:8px;flex-wrap:wrap">' +
+      '<button class="btn mini primary" data-role="meow-start">开始</button>' +
+      '<button class="btn mini" data-role="meow-stop">停止</button>' +
+      '<label style="font-size:12px;color:var(--text-faint)">局数 ' +
+        '<input id="meowGames" type="number" min="1" max="50" value="1" ' +
+        'style="width:56px;margin-left:4px;padding:2px 4px;border-radius:4px;border:1px solid var(--border);background:transparent;color:inherit">' +
+      '</label>' +
+      '<span id="meowStatus" style="font-size:12px;color:var(--text-faint)">' + esc(meowStatusText()) + '</span>' +
+    '</div>';
+}
+
+function updateMeowDom(){
+  var el = document.getElementById('meowStatus');
+  if (el) el.textContent = meowStatusText();
+  var head = document.querySelector(".card[data-id='meow'] .card-status");
+  var m = moduleById('meow');
+  if (head && m) head.textContent = statusText(m);
+}
+
+function pollMeow(){
+  fetchJSON('/api/meow/status').then(function(j){
+    if (!j) return;
+    MEOW = j;
+    updateMeowDom();
+  }).catch(function(){});
+}
+
+function meowAction(action, btn){
+  if (btn){ btn.disabled = true; btn.dataset.busy = '1'; }
+  var body = '{}';
+  if (action === 'start'){
+    var inp = document.getElementById('meowGames');
+    body = JSON.stringify({games: inp ? Number(inp.value) || 1 : 1});
+  }
+  fetchJSON('/api/meow/' + action, {method: 'POST', body: body}).then(function(j){
+    if (btn){ btn.disabled = false; btn.dataset.busy = '0'; }
+    toast(j.ok ? (j.msg || (action === 'stop' ? '已停止' : '已开始')) : ('失败：' + (j.error || '未知错误')));
+    MEOW = j.ok ? j : {ok: false, note: j.error};
+    updateMeowDom();
+    setTimeout(pollMeow, 1500);
+    setTimeout(pollMeow, 5000);
+  }).catch(function(err){
+    if (btn){ btn.disabled = false; btn.dataset.busy = '0'; }
+    toast('失败：' + err);
+  });
+}
+
+function spoolAction(action, btn){
+  if (btn){ btn.disabled = true; btn.dataset.busy = '1'; }
+  fetchJSON('/api/spool/' + action, {method: 'POST', body: '{}'}).then(function(j){
+    if (btn){ btn.disabled = false; btn.dataset.busy = '0'; }
+    toast(j.ok ? (j.msg || (action === 'stop' ? '已停止' : '已开始')) : ('失败：' + (j.error || '未知错误')));
+    SPOOL = j.ok ? j : {ok: false, error: j.error};
+    updateSpoolDom();
+    setTimeout(pollSpool, 1500);
+    setTimeout(pollSpool, 5000);
+  }).catch(function(err){
+    if (btn){ btn.disabled = false; btn.dataset.busy = '0'; }
+    toast('失败：' + err);
+  });
+}
+
+function packageHtml(){
+  var pkg = STATE.last_package;
+  var text = pkg ? ('最近打包：' + pkg.file + ' · ' + fmtSize(pkg.size)) : '尚未打包';
+  return '' +
+    '<div class="card-body">' +
+      '<div class="card-action">' +
+        '<button class="btn mini primary" data-role="package">打包最新代码</button>' +
+      '</div>' +
+      '<div class="lastline" id="pkgResult">' + text + '</div>' +
+    '</div>';
+}
+
+function cleanupHtml(){
+  var c = CLEAN || {};
+  var lines = '';
+  (c.categories || []).forEach(function(x){
+    lines += '<div class="lastline">' + esc(x.label) + '：' + fmtSize(x.size) +
+             (x.level === 'deep' ? '（深度清理）' : '') + '</div>';
+  });
+  return '' +
+    '<div class="card-body">' +
+      '<div class="lastline" id="cleanMeta">' +
+        (c.ok ? ('总占用 ' + fmtSize(c.total || 0) + ' · 可清理 ' + fmtSize(c.cleanable || 0))
+              : '点击「刷新」统计可清理空间') +
+      '</div>' +
+      lines +
+      '<div class="card-action">' +
+        '<button class="btn mini" data-role="cleanup-scan">刷新</button>' +
+        '<button class="btn mini primary" data-role="cleanup-safe">清理缓存</button>' +
+        '<button class="btn mini" data-role="cleanup-deep">深度清理</button>' +
+      '</div>' +
+      '<div class="lastline" id="cleanResult">' + esc(CLEAN_RESULT || '') + '</div>' +
+      '<div class="lastline" style="font-size:12px;color:var(--text-faint)">' +
+        '清理缓存不影响登录；深度清理会删 AI 模型和站点文件缓存，游戏资源会自动重新下载。' +
+      '</div>' +
+    '</div>';
+}
+
+function cleanupScan(btn){
+  if (btn) btn.disabled = true;
+  toast('正在统计缓存…');
+  fetchJSON('/api/cleanup').then(function(d){
+    CLEAN = d || {};
+    if (btn) btn.disabled = false;
+    render();
+  }).catch(function(err){
+    if (btn) btn.disabled = false;
+    toast('统计失败：' + err);
+  });
+}
+
+function cleanupRun(deep, btn){
+  if (btn && btn.disabled) return;
+  var old = btn ? btn.textContent : '';
+  if (btn){ btn.disabled = true; btn.textContent = '清理中…'; }
+  fetchJSON('/api/cleanup', {method: 'POST', body: JSON.stringify({deep: !!deep})})
+    .then(function(j){
+      if (btn){ btn.disabled = false; btn.textContent = old; }
+      if (!j.ok){ toast('清理失败：' + (j.error || '未知原因')); return; }
+      CLEAN_RESULT = '最近清理：释放 ' + fmtSize(j.freed || 0) +
+        (j.error_count ? ('，' + j.error_count + ' 项被占用跳过') : '');
+      toast('已释放 ' + fmtSize(j.freed || 0));
+      cleanupScan();
+    }).catch(function(err){
+      if (btn){ btn.disabled = false; btn.textContent = old; }
+      toast('清理失败：' + err);
+    });
+}
+
+function paramsHtml(m, extra){
+  if (!m.params || !m.params.length) return extra ? '<div class="card-body">' + extra + '</div>' : '';
+  var open = (m.open_params || currentGroup !== 'all') ? ' open' : '';
+  var body = '';
+  var lastGroup = '';
+  // 缺省鲜花的品质下拉已合并到名称那一排里渲染，这里不再单独输出
+  var merged = {};
+  m.params.forEach(function(p){
+    if (p.type === 'flower_name' && p.depends_on) merged[p.depends_on] = true;
+  });
+  m.params.forEach(function(p){
+    if (merged[p.key]) return;
+    if (p.group && p.group !== lastGroup){
+      body += '<div class="field full group-title"' + visibleAttr(p) + '><label>' + p.group + '</label></div>';
+      lastGroup = p.group;
+    } else if (!p.group){
+      lastGroup = '';
+    }
+    body += fieldHtml(m, p);
+  });
+  return '' +
+    '<div class="card-body">' +
+      '<div class="params-toggle' + open + '" data-role="toggle"><span class="caret">›</span> 参数</div>' +
+      '<div class="params' + open + '">' + body + '</div>' +
+      (extra || '') +
+    '</div>';
+}
+
+function valOf(m, p){
+  var v = modCfg(m.id)[p.key];
+  return v === undefined ? p.default : v;
+}
+
+function visibleAttr(p){
+  if (!p.visible_when) return '';
+  var parts = [];
+  for (var k in p.visible_when){ parts.push(k + ':' + p.visible_when[k]); }
+  return parts.length ? ' data-show-if="' + parts.join(';') + '"' : '';
+}
+
+function fieldHtml(m, p){
+  var v = valOf(m, p);
+  var show = visibleAttr(p);
+  if (p.type === 'switch'){
+    return '<div class="field' + (p.inline ? '' : ' full') + (p.align_input ? ' align-input' : '') + '" style="flex-direction:row;align-items:center;justify-content:space-between"' + show + '>' +
+      '<label style="color:var(--text-dim)">' + p.label + '</label>' +
+      '<label class="switch" style="margin:0">' +
+        '<input type="checkbox" ' + (v ? 'checked' : '') + ' data-id="' + m.id + '" data-key="' + p.key + '" data-type="switch">' +
+        '<span class="slider"></span>' +
+      '</label></div>';
+  }
+  if (p.type === 'radio'){
+    return '<div class="field' + (p.inline ? '' : ' full') + '"' + show + '><label>' + p.label + '</label>' +
+      '<div class="radio-group" data-id="' + m.id + '" data-key="' + p.key + '">' +
+        p.options.map(function(o){
+          return '<span class="radio' + (o[0] === v ? ' active' : '') + '" data-value="' + o[0] + '">' + o[1] + '</span>';
+        }).join('') +
+      '</div></div>';
+  }
+  if (p.type === 'chips'){
+    var chips = (p.items || []).map(function(it){
+      var on = it.supported !== false;
+      var active = (v || []).indexOf(it.value) >= 0;
+      var title = on ? '' : (it.note || '已列入开发计划，当前不会自动执行');
+      var chip = '<span class="mchip' + (active ? ' active' : '') + (on ? '' : ' dev') +
+        '" data-value="' + it.value + '" data-supported="' + (on ? 1 : 0) +
+        '" title="' + title + '">' + it.label + (on ? '' : ' · 开发中') + '</span>';
+      if (!p.show_counts) return chip;
+      return '<span class="rt-item">' + chip +
+        '<small class="rt-count' + (residentTypeFull(it.value) ? ' limit' : '') +
+        '" data-count-for="' + it.value + '">' + esc(residentTypeCount(it.value)) + '</small></span>';
+    }).join('');
+    return '<div class="field full"' + show + '><label>' + p.label + '</label>' +
+      '<div class="chips" data-id="' + m.id + '" data-key="' + p.key + '">' + chips + '</div></div>';
+  }
+  if (p.type === 'flower_rows'){
+    var rows = v || [];
+    var html = '';
+    for (var i=0;i<(p.rows || 8);i++){
+      var r = rows[i] || {quality:'', name:'', plots:0};
+      var gf = flowerByName(r.name);
+      html += '<div class="row" data-row="' + i + '">' +
+        '<select data-id="' + m.id + '" data-key="' + p.key + '" data-row="' + i + '" data-col="q">' +
+          '<option value="">请选择品质</option>' +
+          QUALITIES.map(function(q){
+            return '<option' + (q === r.quality ? ' selected' : '') + '>' + q + '</option>';
+          }).join('') +
+        '</select>' +
+        '<div class="combo">' +
+          '<input type="text" class="flower-name" autocomplete="off" placeholder="输入关键字搜索" value="' + esc(r.name || '') + '"' +
+            ' data-id="' + m.id + '" data-key="' + p.key + '" data-row="' + i + '" data-col="name">' +
+          '<div class="suggest"></div>' +
+        '</div>' +
+        '<span class="grow-time">' + esc(gf ? (gf.growTime || '—') : '—') + '</span>' +
+        '<input type="number" min="0" max="999" step="4" placeholder="地块数（4 的倍数）" value="' + (r.plots || '') +
+          '" data-id="' + m.id + '" data-key="' + p.key + '" data-row="' + i + '" data-col="plots">' +
+      '</div>';
+    }
+    var lsum = rows.reduce(function(a, r){ return a + Number((r && r.plots) || 0); }, 0);
+    var over = LAND_TOTAL > 0 && lsum > LAND_TOTAL;
+    var limitTxt = LAND_TOTAL > 0
+      ? ('地块合计 ' + lsum + ' / ' + LAND_TOTAL + ' 块')
+      : ('地块合计 ' + lsum + ' 块');
+    return '<div class="field full"' + show + '><label>' + p.label + '</label>' +
+      '<div class="row-tools"><label>排序</label>' +
+        '<select class="layout-sort" data-id="' + m.id + '" data-key="' + p.key + '">' +
+          '<option value="">按种植时间</option><option value="asc">短 → 长</option><option value="desc">长 → 短</option>' +
+        '</select>' +
+        '<span class="layout-limit" id="layoutLimit" style="margin-left:auto;font-size:10px;color:' +
+          (over ? 'var(--err)' : 'var(--text-faint)') + '">' + esc(limitTxt) + '</span>' +
+      '</div>' +
+      '<div class="rows"><div class="row head"><span>鲜花品质</span><span>鲜花名称</span><span>种植时间</span><span>地块数</span></div>' +
+      html + '</div></div>';
+  }
+  if (p.type === 'select'){
+    return '<div class="field"' + show + '><label>' + p.label + '</label>' +
+      '<select data-id="' + m.id + '" data-key="' + p.key + '">' +
+        p.options.map(function(o){
+          return '<option value="' + o[0] + '"' + (o[0] === v ? ' selected' : '') + '>' + o[1] + '</option>';
+        }).join('') +
+      '</select></div>';
+  }
+  if (p.type === 'flower_name'){
+    var qp = p.depends_on ? findParam(m, p.depends_on) : null;
+    var qv = qp ? valOf(m, qp) : '';
+    var qSelHtml = qp ? ('<div class="df-cell"><label>' + qp.label + '</label>' +
+      '<select class="default-flower-quality" data-id="' + m.id + '" data-key="' + qp.key + '">' +
+        (qp.options || []).map(function(o){
+          return '<option value="' + o[0] + '"' + (o[0] === qv ? ' selected' : '') + '>' + o[1] + '</option>';
+        }).join('') +
+      '</select></div>') : '';
+    var dfRows = filterDefaultFlowers('', '');
+    return '<div class="field full"' + show + '>' +
+      '<div class="default-flower-head">' + qSelHtml +
+        '<div class="df-cell"><label>鲜花名称</label>' +
+          '<div class="combo default-flower-combo">' +
+            '<input type="text" class="flower-name default-flower-name" autocomplete="off" placeholder="输入关键字搜索"' +
+              ' value="' + esc(v || '') + '" data-id="' + m.id + '" data-key="' + p.key +
+              '" data-depends-on="' + p.depends_on + '">' +
+            '<div class="suggest"></div>' +
+          '</div>' +
+        '</div>' +
+        '<div class="df-cell"><label>排序方式</label>' +
+          '<select class="default-flower-sort" data-id="' + m.id + '" data-key="' + p.key + '">' +
+            '<option value="">默认</option>' +
+            '<option value="asc">种植时间短 → 长</option>' +
+            '<option value="desc">种植时间长 → 短</option>' +
+            '<option value="stock_asc">库存少 → 多</option>' +
+            '<option value="stock_desc">库存多 → 少</option>' +
+          '</select>' +
+        '</div>' +
+      '</div>' +
+      '<div class="default-flower-table">' + defaultFlowerTableHtml(dfRows, v) + '</div>' +
+      '<div class="lastline default-flower-grow">' + esc(flowerInfoText(v)) + '</div></div>';
+  }
+  var typ = p.type === 'number' ? 'number' : 'text';
+  var extra = p.type === 'number' ? ' min="' + (p.min === undefined ? 0 : p.min) + '" max="' + (p.max === undefined ? 99999 : p.max) + '"' : '';
+  return '<div class="field"' + show + '><label>' + p.label + '</label>' +
+    '<input type="' + typ + '"' + extra + ' value="' + (v === undefined || v === null ? '' : v) +
+    '" data-id="' + m.id + '" data-key="' + p.key + '"></div>';
+}
+
+function syncConditionals(m){
+  var card = grid.querySelector('.card[data-id="' + m.id + '"]');
+  if (!card) return;
+  card.querySelectorAll('[data-show-if]').forEach(function(el){
+    var ok = el.dataset.showIf.split(';').every(function(rule){
+      var parts = rule.split(':');
+      return String(modCfg(m.id)[parts[0]]) === parts[1];
+    });
+    el.style.display = ok ? '' : 'none';
+  });
+}
+
+/* ================= 交互 ================= */
+grid.addEventListener('click', function(e){
+  // 名称框已聚焦时再次点击（下拉已关闭）也要重新拉取最新数据再展开
+  var nameInput = e.target.closest && e.target.closest('input.flower-name');
+  if (nameInput){
+    var nBox = nameInput.parentElement.querySelector('.suggest');
+    if (nBox && !nBox.classList.contains('open')) openFreshFlowerSuggest(nameInput);
+    return;
+  }
+  var speedBtn = e.target.closest('[data-role="speed-flower"]');
+  if (speedBtn){
+    var sfid = Number(speedBtn.dataset.fid || 0);
+    if (!sfid) return;
+    speedBtn.disabled = true;
+    fetchJSON('/api/garden/flower-speed', {method: 'POST',
+        body: JSON.stringify({flowerId: sfid})})
+      .then(function(j){
+        toast(j && j.ok ? (j.msg || '已提交') : ('提交失败：' + ((j && j.error) || '未知')));
+        if (!(j && j.ok)) speedBtn.disabled = false;
+      })
+      .catch(function(err){
+        toast('提交失败：' + err);
+        speedBtn.disabled = false;
+      });
+    setTimeout(function(){ if (speedBtn) speedBtn.disabled = false; }, 10000);
+    return;
+  }
+  var dfRow = e.target.closest('.df-row[data-role="pick-default-flower"]');
+  if (dfRow){
+    var dfield = dfRow.closest('.field');
+    var dinput = dfield && dfield.querySelector('.default-flower-name');
+    var dm = dinput && moduleById(dinput.dataset.id);
+    var dp = dm && findParam(dm, dinput.dataset.key);
+    if (dm && dp){
+      dinput.value = dfRow.dataset.name;
+      modCfg(dm.id)[dp.key] = dfRow.dataset.name;
+      if (dp.depends_on) modCfg(dm.id)[dp.depends_on] = dfRow.dataset.quality;
+      var card = dfield.closest('.card');
+      var qSel = card && card.querySelector('select[data-key="' + dp.depends_on + '"]');
+      if (qSel) qSel.value = dfRow.dataset.quality;
+      updateDefaultFlowerInfo(dinput);
+      updateDefaultFlowerTable(dfield);
+      markDirty();
+    }
+    return;
+  }
+  var sug = e.target.closest('.suggest div[data-name]');
+  if (sug){
+    var input = sug.closest('.combo').querySelector('input.flower-name');
+    var m = moduleById(input.dataset.id);
+    var p = findParam(m, input.dataset.key);
+    if (p){
+      if (input.classList.contains('default-flower-name')){
+        modCfg(m.id)[p.key] = sug.dataset.name;
+        input.value = sug.dataset.name;
+        updateDefaultFlowerInfo(input);
+        markDirty();
+      } else {
+        var rows = flowerRows(modCfg(m.id), p);
+        var row = Number(input.dataset.row);
+        var r = rows[row] || {quality:'', name:'', plots:0};
+        rows[row] = {quality: sug.dataset.quality, name: sug.dataset.name, plots: r.plots || 0};
+        modCfg(m.id)[p.key] = rows;
+        input.value = sug.dataset.name;
+        var qSel = sug.closest('.row').querySelector('select[data-col="q"]');
+        if (qSel) qSel.value = sug.dataset.quality;
+        var growEl = sug.closest('.row').querySelector('.grow-time');
+        if (growEl) growEl.textContent = sug.dataset.grow || '—';
+        markDirty();
+      }
+    }
+    sug.parentElement.classList.remove('open');
+    return;
+  }
+  var toggle = e.target.closest('[data-role="toggle"]');
+  if (toggle){
+    toggle.classList.toggle('open');
+    var box = toggle.parentElement.querySelector('.params');
+    if (box) box.classList.toggle('open');
+    return;
+  }
+  if (e.target.dataset.role === 'refresh-flowers'){
+    refreshFlowers(e.target);
+    return;
+  }
+  if (e.target.dataset.role === 'water-collect'){
+    collectWater(e.target);
+    return;
+  }
+  if (e.target.dataset.role === 'garden-ripen'){
+    var gbtn = e.target;
+    var gmode = gbtn.dataset.mode === 'card' ? 'card' : 'all';
+    gbtn.disabled = true;
+    fetchJSON('/api/garden/ripen', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({mode: gmode})
+    }).then(function(j){
+      gbtn.disabled = false;
+      toast(j.ok ? (j.msg || '已提交') : ('提交失败：' + (j.error || '未知错误')));
+    }).catch(function(err){
+      gbtn.disabled = false;
+      toast('提交失败：' + err);
+    });
+    return;
+  }
+  if (e.target.dataset.role === 'shop-gift'){
+    var sbtn = e.target;
+    sbtn.disabled = true;
+    sbtn.dataset.busy = '1';
+    fetchJSON('/api/shop/gift', {method: 'POST', body: '{}'}).then(function(j){
+      sbtn.disabled = false;
+      sbtn.dataset.busy = '0';
+      toast(j.ok ? (j.msg || '已提交') : ('提交失败：' + (j.error || '未知错误')));
+      setTimeout(pollShopGift, 3000);
+      setTimeout(pollShopGift, 35000);
+    }).catch(function(err){
+      sbtn.disabled = false;
+      sbtn.dataset.busy = '0';
+      toast('提交失败：' + err);
+    });
+    return;
+  }
+  if (e.target.dataset.role === 'pearl-draw'){
+    var dbtn = e.target;
+    dbtn.disabled = true;
+    dbtn.dataset.busy = '1';
+    fetchJSON('/api/pearl/draw', {method: 'POST', body: '{}'}).then(function(j){
+      dbtn.disabled = false;
+      dbtn.dataset.busy = '0';
+      toast(j.ok ? (j.msg || '已提交') : ('提交失败：' + (j.error || '未知错误')));
+      setTimeout(pollPearlFree, 3000);
+      setTimeout(pollPearlFree, 20000);
+      setTimeout(pollPearlFree, 60000);
+    }).catch(function(err){
+      dbtn.disabled = false;
+      dbtn.dataset.busy = '0';
+      toast('提交失败：' + err);
+    });
+    return;
+  }
+  if (e.target.dataset.role === 'pearl-free'){
+    var pbtn = e.target;
+    pbtn.disabled = true;
+    pbtn.dataset.busy = '1';
+    fetchJSON('/api/pearl/free', {method: 'POST', body: '{}'}).then(function(j){
+      pbtn.dataset.busy = '0';
+      toast(j.ok ? (j.msg || '已提交') : ('提交失败：' + (j.error || '未知错误')));
+      setTimeout(pollPearlFree, 3000);
+      setTimeout(pollPearlFree, 35000);
+    }).catch(function(err){
+      pbtn.disabled = false;
+      pbtn.dataset.busy = '0';
+      toast('提交失败：' + err);
+    });
+    return;
+  }
+  if (e.target.dataset.role === 'feast-start'){
+    var fbtn = e.target;
+    fbtn.disabled = true;
+    fbtn.dataset.busy = '1';
+    fetchJSON('/api/feast/start', {method: 'POST', body: '{}'}).then(function(j){
+      fbtn.disabled = false;
+      fbtn.dataset.busy = '0';
+      toast(j.ok ? (j.msg || '已提交') : ('提交失败：' + (j.error || '未知错误')));
+      setTimeout(pollFeast, 3000);
+      setTimeout(pollFeast, 20000);
+      setTimeout(pollFeast, 60000);
+    }).catch(function(err){
+      fbtn.disabled = false;
+      fbtn.dataset.busy = '0';
+      toast('提交失败：' + err);
+    });
+    return;
+  }
+  if (e.target.dataset.role === 'spool-start'){
+    spoolAction('start', e.target);
+    return;
+  }
+  if (e.target.dataset.role === 'spool-stop'){
+    spoolAction('stop', e.target);
+    return;
+  }
+  if (e.target.dataset.role === 'meow-start'){
+    meowAction('start', e.target);
+    return;
+  }
+  if (e.target.dataset.role === 'meow-stop'){
+    meowAction('stop', e.target);
+    return;
+  }
+  if (e.target.dataset.role === 'welfare-draw'){
+    var wbtn = e.target;
+    wbtn.disabled = true;
+    wbtn.dataset.busy = '1';
+    fetchJSON('/api/welfare/draw', {method: 'POST', body: '{}'}).then(function(j){
+      wbtn.disabled = false;
+      wbtn.dataset.busy = '0';
+      toast(j.ok ? (j.msg || '已提交') : ('提交失败：' + (j.error || '未知错误')));
+      setTimeout(pollWelfare, 3000);
+      setTimeout(pollWelfare, 35000);
+    }).catch(function(err){
+      wbtn.disabled = false;
+      wbtn.dataset.busy = '0';
+      toast('提交失败：' + err);
+    });
+    return;
+  }
+  if (e.target.dataset.role === 'resident-bonus'){
+    residentBonus(e.target);
+    return;
+  }
+  if (e.target.dataset.role === 'export-flowers'){
+    exportFlowers(e.target);
+    return;
+  }
+  if (e.target.dataset.role === 'package'){
+    var btn = e.target;
+    if (btn.disabled) return;
+    btn.disabled = true;
+    btn.textContent = '打包中…';
+    fetchJSON('/api/package', {method: 'POST', body: '{}'}).then(function(j){
+      btn.disabled = false;
+      btn.textContent = '打包最新代码';
+      if (!j.ok){
+        toast('打包失败：' + (j.error || '请查看控制台输出'));
+        return;
+      }
+      toast('已打包：' + j.file + '（' + j.count + ' 个文件）');
+      pollState();
+    }).catch(function(err){
+      btn.disabled = false;
+      btn.textContent = '打包最新代码';
+      toast('打包失败：' + err);
+    });
+    return;
+  }
+  if (e.target.dataset.role === 'cleanup-scan'){
+    cleanupScan(e.target);
+    return;
+  }
+  if (e.target.dataset.role === 'cleanup-safe'){
+    cleanupRun(false, e.target);
+    return;
+  }
+  if (e.target.dataset.role === 'cleanup-deep'){
+    cleanupRun(true, e.target);
+    return;
+  }
+  var radio = e.target.closest('.radio');
+  if (radio){
+    var wrap = radio.parentElement;
+    var m = moduleById(wrap.dataset.id);
+    var p = findParam(m, wrap.dataset.key);
+    modCfg(m.id)[p.key] = radio.dataset.value;
+    wrap.querySelectorAll('.radio').forEach(function(x){ x.classList.remove('active'); });
+    radio.classList.add('active');
+    syncConditionals(m);
+    markDirty();
+    return;
+  }
+  var chip = e.target.closest('.mchip');
+  if (chip){
+    // 带今日计数的标签外面还套了一层 .rt-item，必须往上找 .chips 容器
+    var box2 = chip.closest('.chips') || chip.parentElement;
+    var m2 = moduleById(box2.dataset.id);
+    var p2 = findParam(m2, box2.dataset.key);
+    var arr = (modCfg(m2.id)[p2.key] || []).slice();
+    var raw = chip.dataset.value;
+    var value = /^\d+$/.test(raw) ? Number(raw) : raw;
+    var idx = arr.indexOf(value);
+    if (idx >= 0) arr.splice(idx, 1); else arr.push(value);
+    modCfg(m2.id)[p2.key] = arr;
+    chip.classList.toggle('active');
+    if (chip.dataset.supported === '0'){
+      toast('「' + chip.textContent.replace(' · 开发中','') + '」已列入开发计划，当前不会自动执行');
+    }
+    markDirty();
+    return;
+  }
+});
+
+grid.addEventListener('change', function(e){
+  var t = e.target;
+  if (t.classList.contains('layout-sort')){
+    var lm = moduleById(t.dataset.id);
+    var lp = findParam(lm, t.dataset.key);
+    if (!lm || !lp || !t.value) return;
+    var lrows = flowerRows(modCfg(lm.id), lp);
+    var filled = lrows.filter(function(r){ return !!r.name; });
+    var empty = lrows.filter(function(r){ return !r.name; });
+    filled.sort(function(a,b){
+      var ga = growSecByName(a.name), gb = growSecByName(b.name);
+      return t.value === 'asc' ? ga - gb : gb - ga;
+    });
+    modCfg(lm.id)[lp.key] = filled.concat(empty);
+    render();
+    markDirty();
+    return;
+  }
+  if (t.classList.contains('default-flower-sort')){
+    updateDefaultFlowerTable(t.closest('.field'));
+    return;
+  }
+  if (t.dataset.role === 'enable'){
+    var card = t.closest('.card');
+    var m = moduleById(card.dataset.id);
+    modCfg(m.id).enabled = t.checked;
+    markDirty();
+    render();
+    return;
+  }
+  if (!t.dataset.id) return;
+  var m2 = moduleById(t.dataset.id);
+  if (!m2) return;
+  var p = findParam(m2, t.dataset.key);
+  if (!p) return;
+  if (p.type === 'switch'){
+    modCfg(m2.id)[p.key] = t.checked;
+  } else if (p.type === 'flower_rows'){
+    var rows = flowerRows(modCfg(m2.id), p);
+    var row = Number(t.dataset.row), col = t.dataset.col;
+    var r0 = rows[row] || {quality:'', name:'', plots:0};
+    if (col === 'q'){
+      rows[row] = {quality: t.value, name: '', plots: r0.plots || 0};
+      // 换品质后清空名称输入与种植时间，之后候选列表只保留该品质
+      var nameInput = t.closest('.row').querySelector('input[data-col="name"]');
+      if (nameInput){
+        nameInput.value = '';
+        var sugBox = nameInput.parentElement.querySelector('.suggest');
+        if (sugBox){ sugBox.innerHTML = ''; sugBox.classList.remove('open'); }
+      }
+      var resetGrow = t.closest('.row').querySelector('.grow-time');
+      if (resetGrow) resetGrow.textContent = '—';
+    } else if (col === 'name'){
+      // 名称与品质双向联动：没选品质时按名称带出品质；已选品质时只接受该品质的花
+      var quality = r0.quality || '';
+      var hit = null;
+      allFlowerList().forEach(function(f){ if (f.name === t.value) hit = f; });
+      var qSel = t.closest('.row').querySelector('select[data-col="q"]');
+      if (quality && t.value && (!hit || hit.quality !== quality)){
+        t.value = '';
+        hit = null;
+      }
+      if (hit) quality = hit.quality;
+      rows[row] = {quality: quality, name: hit ? t.value : (quality ? '' : t.value), plots: r0.plots || 0};
+      if (hit && qSel) qSel.value = quality;
+      var growEl = t.closest('.row').querySelector('.grow-time');
+      if (growEl) growEl.textContent = (hit && hit.growTime) || '—';
+    } else {
+      rows[row] = {quality: r0.quality || '', name: r0.name || '',
+                   plots: t.value === '' ? 0 : Number(t.value)};
+    }
+    modCfg(m2.id)[p.key] = rows;
+    updateLayoutSum();
+  } else if (p.type === 'flower_name'){
+    var fq = modCfg(m2.id)[p.depends_on];
+    var hit = flowerByName(t.value);
+    if (!hit || hit.quality !== fq){
+      var flist = FLOWERS[fq] || [];
+      var fallback = flist.length ? flist[0].name : '';
+      t.value = fallback;
+      modCfg(m2.id)[p.key] = fallback;
+    } else {
+      modCfg(m2.id)[p.key] = hit.name;
+    }
+    updateDefaultFlowerInfo(t);
+    updateDefaultFlowerTable(t.closest('.field'));
+  } else if (p.type === 'select'){
+    modCfg(m2.id)[p.key] = t.value;
+    // 品质变化后同步刷新依赖它的鲜花名称输入（缺省种植鲜花）
+    (m2.params || []).forEach(function(dp){
+      if (dp.type !== 'flower_name' || dp.depends_on !== p.key) return;
+      var inp = t.closest('.card').querySelector('input.default-flower-name[data-key="' + dp.key + '"]');
+      if (!inp) return;
+      var list = FLOWERS[t.value] || [];
+      var first = list.length ? list[0].name : '';
+      inp.value = first;
+      modCfg(m2.id)[dp.key] = first;
+      updateDefaultFlowerInfo(inp);
+      updateDefaultFlowerTable(inp.closest('.field'));
+      var box = inp.parentElement.querySelector('.suggest');
+      if (box) box.classList.remove('open');
+    });
+  } else if (p.type === 'number'){
+    modCfg(m2.id)[p.key] = t.value === '' ? 0 : Number(t.value);
+  } else {
+    modCfg(m2.id)[p.key] = t.value;
+  }
+  syncConditionals(m2);
+  markDirty();
+});
+
+function findParam(m, key){
+  if (!m || !m.params) return null;
+  for (var i=0;i<m.params.length;i++){ if (m.params[i].key === key) return m.params[i]; }
+  return null;
+}
+
+/* 全部已拥有鲜花（不分品质），供布局登记 / 缺省鲜花的名称模糊查询 */
+function allFlowerList(){
+  var out = [];
+  Object.keys(FLOWERS || {}).forEach(function(q){
+    (FLOWERS[q] || []).forEach(function(f){
+      if (f && f.name) out.push({
+        name: f.name, quality: q,
+        growSec: Number(f.growSec) || 0,
+        growTime: f.growTime || '',
+        lv: f.lv || 0,
+        stock: f.stock,
+      });
+    });
+  });
+  return out;
+}
+
+function flowerByName(name){
+  if (!name) return null;
+  var hit = null;
+  allFlowerList().forEach(function(f){ if (!hit && f.name === name) hit = f; });
+  return hit;
+}
+
+function growSecByName(name){
+  var f = flowerByName(name);
+  return f ? (f.growSec || 0) : 0;
+}
+
+function growTimeByName(name){
+  var f = flowerByName(name);
+  return f ? (f.growTime || '') : '';
+}
+
+function flowerInfoText(name){
+  var f = flowerByName(name);
+  if (!f) return '种植时间：— · 库存：—';
+  return '种植时间：' + (f.growTime || '—') + ' · 库存：' +
+    (f.stock === undefined || f.stock === null ? '—' : f.stock);
+}
+
+function updateDefaultFlowerInfo(input){
+  if (!input) return;
+  var field = input.closest('.field');
+  var el = field && field.querySelector('.default-flower-grow');
+  if (el) el.textContent = flowerInfoText(input.value);
+}
+
+/* ===== 鲜花下拉实时数据 =====
+   每次展开下拉都必须向服务端重新拉取鲜花数据（库存/种植时间），
+   页面里的 FLOWERS 只作为接口异常时的兜底，不参与正常渲染。 */
+var FLOWER_FETCH_SEQ = 0;      // 并发请求序号：只认最后一次展开
+var FLOWER_FETCH_PENDING = 0;  // 正在实时拉取时，输入事件先不渲染旧数据
+
+function flowersSignature(flowers){
+  var parts = [];
+  Object.keys(flowers || {}).sort().forEach(function(q){
+    (flowers[q] || []).forEach(function(f){
+      if (!f || !f.name) return;
+      parts.push(q + '|' + f.name + '|' +
+        (f.stock === undefined || f.stock === null ? '' : String(f.stock)) + '|' +
+        (f.growTime || ''));
+    });
+  });
+  return parts.join('\n');
+}
+
+function fetchFlowersLive(){
+  // 时间戳 + no-store：绕过浏览器缓存，确保拿到服务端最新数据
+  return fetch('/api/flowers?_ts=' + Date.now(), {cache: 'no-store'})
+    .then(function(r){ return r.json(); })
+    .then(function(j){
+      if (!j || !j.flowers) throw new Error('服务端未返回鲜花数据');
+      FLOWERS = j.flowers || {};
+      COUNTS = j.counts || {};
+      FLOWER_UPDATED = j.updated_at || '';
+      return j;
+    });
+}
+
+/* 实时拉取 -> 渲染 -> 与服务端最新返回值校验库存；
+   校验有偏差时自动重新拉取并刷新列表。返回的 Promise 永远 resolve。 */
+function refreshFlowersThenRender(render){
+  var seq = ++FLOWER_FETCH_SEQ;
+  FLOWER_FETCH_PENDING++;
+  function done(){ FLOWER_FETCH_PENDING = Math.max(0, FLOWER_FETCH_PENDING - 1); }
+  return fetchFlowersLive().then(function(first){
+    if (seq !== FLOWER_FETCH_SEQ){ done(); return; }
+    render();
+    return fetchFlowersLive().then(function(second){
+      if (seq !== FLOWER_FETCH_SEQ){ done(); return; }
+      if (flowersSignature(first.flowers) === flowersSignature(second.flowers)){
+        done();
+        return;
+      }
+      // 渲染后校验发现与服务端最新值不一致：重新拉取再刷新一次
+      return fetchFlowersLive().then(function(third){
+        if (seq === FLOWER_FETCH_SEQ) render();
+        done();
+        return third;
+      });
+    });
+  }).catch(function(err){
+    if (window.console) console.warn('鲜花数据实时拉取失败，暂用当前数据', err);
+    if (seq === FLOWER_FETCH_SEQ) render();
+    done();
+  });
+}
+
+/* 展开名称候选：先拉取服务端最新鲜花数据再渲染，避免展示缓存库存 */
+function openFreshFlowerSuggest(t){
+  if (!t || t.__flowerLoading) return;
+  var m = moduleById(t.dataset.id);
+  var p = findParam(m, t.dataset.key);
+  if (!m || !p) return;
+  var isDefault = t.classList.contains('default-flower-name');
+  if (!isDefault && (t.dataset.col !== 'name' || p.type !== 'flower_rows')) return;
+  t.__flowerLoading = true;
+  var box = t.parentElement.querySelector('.suggest');
+  if (box){
+    box.innerHTML = '<div class="suggest-loading">加载最新鲜花与库存…</div>';
+    box.classList.add('open');
+  }
+  refreshFlowersThenRender(function(){
+    if (!document.body.contains(t)) return;
+    if (isDefault){
+      var field = t.closest('.field');
+      var sortSel = field && field.querySelector('.default-flower-sort');
+      showSuggest(t, flowerByName(t.value) ? '' : t.value, {
+        quality: modCfg(m.id)[p.depends_on] || '',
+        sort: sortSel ? sortSel.value : '',
+        showAll: true
+      });
+      updateDefaultFlowerInfo(t);
+      updateDefaultFlowerTable(field);
+    } else {
+      var rows = flowerRows(modCfg(m.id), p);
+      var r = rows[Number(t.dataset.row)] || {};
+      showSuggest(t, flowerByName(t.value) ? '' : t.value, {
+        quality: r.quality || '',
+        sort: 'stock_asc',
+        showAll: true
+      });
+      var rowEl = t.closest('.row');
+      var growEl = rowEl && rowEl.querySelector('.grow-time');
+      if (growEl) growEl.textContent = growTimeByName(t.value) || '—';
+    }
+  }).then(function(){ t.__flowerLoading = false; });
+}
+
+/* 缺省鲜花候选：名称模糊查询，可按种植时间/库存排序 */
+function filterDefaultFlowers(nameKw, sort){
+  var list = allFlowerList();
+  var kw = String(nameKw || '').trim().toLowerCase();
+  if (kw) list = list.filter(function(f){ return f.name.toLowerCase().indexOf(kw) >= 0; });
+  if (sort === 'asc') list.sort(function(a,b){ return (a.growSec||0) - (b.growSec||0); });
+  else if (sort === 'desc') list.sort(function(a,b){ return (b.growSec||0) - (a.growSec||0); });
+  else if (sort === 'stock_asc') list.sort(function(a,b){ return (Number(a.stock)||0) - (Number(b.stock)||0); });
+  else if (sort === 'stock_desc') list.sort(function(a,b){ return (Number(b.stock)||0) - (Number(a.stock)||0); });
+  return list;
+}
+
+function defaultFlowerTableHtml(rows, selectedName){
+  var head = '<div class="df-row head"><span>鲜花品质</span><span>鲜花名称</span><span>种植时间</span><span>库存数量</span></div>';
+  if (!rows.length) return head + '<div class="lastline" style="padding:6px 8px">没有匹配的鲜花</div>';
+  return head + rows.map(function(f){
+    return '<div class="df-row' + (f.name === selectedName ? ' active' : '') +
+      '" data-role="pick-default-flower" data-name="' + esc(f.name) +
+      '" data-quality="' + esc(f.quality) + '">' +
+      '<span>' + esc(f.quality) + '</span><span>' + esc(f.name) + '</span>' +
+      '<span>' + esc(f.growTime || '—') + '</span>' +
+      '<span>' + (f.stock === undefined || f.stock === null ? '—' : f.stock) + '</span></div>';
+  }).join('');
+}
+
+function updateDefaultFlowerTable(field){
+  if (!field) return;
+  var name = (field.querySelector('.default-flower-name') || {}).value || '';
+  // 名称正好是一朵鲜花时视为「已选中」，表格仍展示全部候选并高亮该行；
+  // 只有输入的是关键字（未精确命中）时才作为名称过滤条件。
+  var nameKw = flowerByName(name) ? '' : name;
+  var sort = (field.querySelector('.default-flower-sort') || {}).value || '';
+  var table = field.querySelector('.default-flower-table');
+  if (table) table.innerHTML = defaultFlowerTableHtml(filterDefaultFlowers(nameKw, sort), name);
+}
+
+/* 按关键字过滤鲜花并展开候选，可按种植时间/库存排序 */
+function showSuggest(input, keyword, opts){
+  opts = opts || {};
+  var box = input.parentElement.querySelector('.suggest');
+  if (!box) return;
+  var kw = String(keyword || '').trim().toLowerCase();
+  if (!kw && !opts.showAll){ box.innerHTML = ''; box.classList.remove('open'); return; }
+  var list = allFlowerList();
+  if (opts.quality) list = list.filter(function(f){ return f.quality === opts.quality; });
+  if (kw) list = list.filter(function(f){
+    return f.name.toLowerCase().indexOf(kw) >= 0;
+  });
+  if (opts.sort === 'asc') list.sort(function(a,b){ return (a.growSec||0) - (b.growSec||0); });
+  else if (opts.sort === 'desc') list.sort(function(a,b){ return (b.growSec||0) - (a.growSec||0); });
+  else if (opts.sort === 'stock_asc') list.sort(function(a,b){ return (Number(a.stock)||0) - (Number(b.stock)||0); });
+  else if (opts.sort === 'stock_desc') list.sort(function(a,b){ return (Number(b.stock)||0) - (Number(a.stock)||0); });
+  // 不截断：珍品等品质的已拥有花超过 20 种，截断会让排在后面的花（如水蓝球根海棠）搜不到
+  if (!list.length){ box.innerHTML = ''; box.classList.remove('open'); return; }
+  box.innerHTML = list.map(function(f){
+    return '<div data-name="' + esc(f.name) + '" data-quality="' + esc(f.quality) +
+      '" data-grow="' + esc(f.growTime || '') + '" data-stock="' +
+      (f.stock === undefined || f.stock === null ? '' : f.stock) + '">' +
+      esc(f.name) + '<small>' + esc(f.quality) +
+      (f.growTime ? ' · ' + esc(f.growTime) : '') +
+      (f.stock === undefined || f.stock === null ? '' : ' · 库存 ' + f.stock) +
+      '</small></div>';
+  }).join('');
+  box.classList.add('open');
+}
+
+function flowerRows(cfg, p){
+  var rows = (cfg[p.key] || []).slice();
+  while (rows.length < (p.rows || 8)) rows.push({quality:'', name:'', plots:0});
+  return rows;
+}
+
+/* 布局登记名称输入：边输边模糊匹配 */
+grid.addEventListener('input', function(e){
+  var t = e.target;
+  if (t.classList && t.classList.contains('default-flower-name')){
+    var dm = moduleById(t.dataset.id);
+    var dp = findParam(dm, t.dataset.key);
+    if (!dm || !dp) return;
+    modCfg(dm.id)[dp.key] = t.value;
+    // 实时拉取进行中时不渲染旧库存，等最新数据回来后由展开回调统一刷新
+    if (!FLOWER_FETCH_PENDING){
+      var df = t.closest('.field');
+      var ds = df && df.querySelector('.default-flower-sort');
+      showSuggest(t, t.value, {quality: modCfg(dm.id)[dp.depends_on] || '', sort: ds ? ds.value : ''});
+      updateDefaultFlowerInfo(t);
+      updateDefaultFlowerTable(df);
+    }
+    markDirty();
+    return;
+  }
+  if (!t.dataset || t.dataset.col !== 'name' || !t.classList.contains('flower-name')) return;
+  var m = moduleById(t.dataset.id);
+  var p = findParam(m, t.dataset.key);
+  if (!p) return;
+  var rows = flowerRows(modCfg(m.id), p);
+  var row = Number(t.dataset.row);
+  var r = rows[row] || {quality:'', name:'', plots:0};
+  rows[row] = {quality: r.quality || '', name: t.value, plots: r.plots || 0};
+  modCfg(m.id)[p.key] = rows;
+  if (!FLOWER_FETCH_PENDING){
+    // 布局登记的名称候选固定按库存从少到多，优先消耗库存少的花
+    showSuggest(t, t.value, {quality: r.quality || '', sort: 'stock_asc'});
+    var growEl = t.closest('.row').querySelector('.grow-time');
+    if (growEl) growEl.textContent = growTimeByName(t.value) || '—';
+  }
+  markDirty();
+});
+
+/* 点候选时不要让输入框先失焦，否则下拉/表格在 click 前就被重绘掉 */
+grid.addEventListener('mousedown', function(e){
+  if (e.target.closest('.suggest div[data-name]')) e.preventDefault();
+  else if (e.target.closest('.df-row[data-role="pick-default-flower"]')) e.preventDefault();
+});
+
+/* 名称输入聚焦时展开候选：缺省鲜花展示全部，布局登记只看本行已选品质。
+   展开前强制向服务端拉取最新鲜花数据（库存/种植时间），不用页面缓存 */
+grid.addEventListener('focusin', function(e){
+  var t = e.target;
+  if (!t.classList || !t.classList.contains('flower-name')) return;
+  openFreshFlowerSuggest(t);
+});
+
+grid.addEventListener('focusout', function(e){
+  var t = e.target;
+  if (!t.classList || !t.classList.contains('flower-name')) return;
+  var box = t.parentElement.querySelector('.suggest');
+  setTimeout(function(){ if (box) box.classList.remove('open'); }, 120);
+});
+
+function markDirty(){
+  dirty = true;
+  saveBtn.classList.add('dirty');
+}
+
+/* ================= 保存 ================= */
+saveBtn.onclick = function(){
+  if (busy) return;
+  if (!dirty){
+    toast('没有需要保存的修改');
+    return;
+  }
+  // 布局登记：地块数必须是 4 的倍数，且各品种之和不能超过已拥有地块数
+  var gc = modCfg('garden');
+  if (gc && gc.mode === 'layout'){
+    // 只校验已填鲜花名称的行；空行/只填地块数未选花的行交给后端给具体提示
+    var lr = (gc.layout || []).filter(function(r){ return r && r.name; });
+    var odd = lr.some(function(r){ return Number(r.plots || 0) % 4; });
+    if (odd){
+      toast('布局登记每个品种的地块数必须是 4 的倍数');
+      return;
+    }
+    if (LAND_TOTAL > 0){
+      var sum = lr.reduce(function(a, r){ return a + Number(r.plots || 0); }, 0);
+      if (sum > LAND_TOTAL){
+        toast('布局登记地块总数 ' + sum + ' 超过已拥有地块数 ' + LAND_TOTAL);
+        return;
+      }
+    }
+  }
+  var payload = {version: 1, config_version: 2, base_mtime: CFG_MTIME, modules: CFG.modules};
+  setBusy(true);
+  fetchJSON('/api/config', {
+    method: 'PUT',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify(payload)
+  }).then(function(j){
+    setBusy(false);
+    if (!j.ok){
+      if (j.stale){
+        toast('配置已被其他页面修改，请刷新本页后再保存');
+        return;
+      }
+      var errs = j.errors || {};
+      var first = '';
+      for (var k in errs){ first = k + '：' + errs[k]; break; }
+      toast('保存失败：' + (first || '配置不合法'));
+      return;
+    }
+    dirty = false;
+    saveBtn.classList.remove('dirty');
+    if (j.config) CFG = j.config;
+    if (j.mtime) CFG_MTIME = j.mtime;
+    // 保存已成功；渲染异常不能反过来报“保存失败”
+    try { render(); } catch(e) { console.error('渲染失败', e); }
+    toast(j.restarting ? '配置已保存，正在重启以生效' : '配置已保存');
+    setTimeout(pollState, 800);
+  }).catch(function(e){
+    setBusy(false);
+    toast('保存失败：' + e);
+  });
+};
+
+/* ================= 顶部状态 ================= */
+function setBusy(on){
+  busy = on;
+  saveBtn.disabled = on;
+  if (on) powerBtn.disabled = true;
+}
+
+function applyState(s){
+  STATE = s || STATE;
+  var running = !!STATE.running;
+  powerBtn.classList.remove('running','stopped');
+  if (running){
+    powerBtn.textContent = '停止';
+    powerBtn.classList.add('running');
+  } else {
+    powerBtn.textContent = '启动';
+    powerBtn.classList.add('stopped');
+  }
+  powerBtn.disabled = busy;
+
+  var stats = STATE.stats || {};
+  var plots = stats.plots;
+  $('pEmpty').textContent = plots ? plots.empty : '—';
+  $('pDry').textContent = plots ? plots.dry : '—';
+  $('pGrow').textContent = plots ? plots.growing : '—';
+  $('pMature').textContent = plots ? plots.mature : '—';
+  $('lastActions').textContent = (stats.last_actions === null || stats.last_actions === undefined)
+    ? '—' : stats.last_actions + ' 个';
+  $('raceLeft').textContent = (stats.race_left === null || stats.race_left === undefined)
+    ? '—' : stats.race_left;
+  $('lastLine').textContent = stats.last_line || '—';
+
+  var pkgEl = $('pkgResult');
+  if (pkgEl){
+    var pkg = STATE.last_package;
+    pkgEl.textContent = pkg
+      ? ('最近打包：' + pkg.file + ' · ' + fmtSize(pkg.size))
+      : '尚未打包';
+  }
+
+  var raceMod = moduleById('race');
+  if (raceMod){
+    $('raceWindow').textContent = modCfg('race').window || '—';
+    var types = modCfg('race').types || [];
+    var labels = types.map(function(v){
+      var it = null;
+      (raceMod.params || []).forEach(function(p){
+        if (p.key === 'types'){ (p.items || []).forEach(function(x){ if (x.value === v) it = x; }); }
+      });
+      return it ? it.label : v;
+    });
+    $('raceTypes').textContent = labels.length ? labels.join('、') : '—';
+  }
+
+  // 连接状态：进程 + 日志新鲜度
+  var fresh = stats.last_ts && (STATE.now - stats.last_ts) < 120;
+  $('hRun').className = running ? 'ok' : 'off';
+  $('hRunText').textContent = running ? '运行中' : '已停止';
+  $('hPid').className = STATE.pid ? 'ok' : 'off';
+  $('hPidText').textContent = STATE.pid ? String(STATE.pid) : '—';
+  $('hLog').className = fresh ? 'ok' : 'off';
+  $('hLogText').textContent = stats.last_ts
+    ? (fresh ? '活跃' : '超过 2 分钟无新日志')
+    : '暂无日志';
+
+  renderStatuses();
+}
+
+function renderStatuses(){
+  // 只更新状态文字/置灰，不重建卡片，避免打断正在编辑的参数
+  SCHEMA.forEach(function(m){
+    var card = grid.querySelector('.card[data-id="' + m.id + '"]');
+    if (!card) return;
+    var paused = cardPaused(m);
+    card.classList.toggle('disabled', paused || !isEnabled(m));
+    var input = card.querySelector('input[data-role="enable"]');
+    if (input){
+      // 达上限时强制显示为关闭并禁用以防误开，次日零点由状态刷新自动恢复
+      input.checked = paused ? false : isEnabled(m);
+      input.disabled = paused;
+      var sw = input.closest('.switch');
+      if (sw) sw.title = paused ? '今日已达上限，次日 00:00 自动恢复' : '';
+    }
+    var st = card.querySelector('.card-status');
+    if (st) st.textContent = paused ? LIMIT_PAUSED_TEXT : statusText(m);
+  });
+}
+
+function pollState(){
+  fetchJSON('/api/state').then(function(s){
+    if (!s || typeof s.running === 'undefined') return;
+    applyState(s);
+  }).catch(function(){});
+}
+
+powerBtn.onclick = function(){
+  if (busy) return;
+  var action = STATE.running ? 'stop' : 'start';
+  setBusy(true);
+  powerBtn.textContent = action === 'stop' ? '停止中…' : '启动中…';
+  fetchJSON('/api/control', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({action: action})
+  }).then(function(j){
+    setBusy(false);
+    if (!j.ok){
+      toast('操作失败：' + (j.output || '请查看运行日志'));
+    } else {
+      toast(action === 'stop' ? '已停止' : '已启动');
+    }
+    setTimeout(pollState, 600);
+  }).catch(function(e){
+    setBusy(false);
+    toast('操作失败：' + e);
+  });
+};
+
+function tickNextRound(){
+  var el = $('nextRound');
+  var stats = STATE.stats || {};
+  var interval = (CFG && CFG.modules.poll && CFG.modules.poll.interval) || 30;
+  if (!STATE.running || !stats.last_ts){
+    el.textContent = '—';
+    return;
+  }
+  // 用本地时钟减服务端给的日志时间戳，避免页面与服务端时钟偏差
+  var elapsed = Math.max(0, Date.now() / 1000 - stats.last_ts);
+  var left = interval - (elapsed % interval);
+  el.textContent = Math.max(0, Math.ceil(left)) + 's';
+}
+
+/* ================= 鲜花 ================= */
+function collectWater(btn){
+  if (btn && btn.disabled) return;
+  var old = btn ? btn.textContent : '收取水桶';
+  if (btn){ btn.disabled = true; btn.textContent = '提交中…'; }
+  fetchJSON('/api/water/collect', {method: 'POST', body: '{}'}).then(function(j){
+    if (btn){ btn.disabled = false; btn.textContent = old; }
+    toast(j.ok ? (j.msg || '已提交，挂机将在下一轮收取水桶') : ('收取失败：' + (j.error || '未知错误')));
+    if (j.ok) setTimeout(pollWater, 3000);
+  }).catch(function(err){
+    if (btn){ btn.disabled = false; btn.textContent = old; }
+    toast('收取失败：' + err);
+  });
+}
+
+function residentBonus(btn){
+  if (btn && btn.disabled) return;
+  var old = btn ? btn.textContent : '看广告得加成';
+  if (btn){ btn.disabled = true; btn.textContent = '提交中…'; }
+  fetchJSON('/api/residents/bonus', {method: 'POST', body: '{}'}).then(function(j){
+    if (btn){ btn.disabled = false; btn.textContent = old; }
+    toast(j.ok ? (j.msg || '已提交，挂机将在下一轮看广告领取加成') : ('提交失败：' + (j.error || '未知错误')));
+    if (j.ok){
+      setTimeout(pollResidentBonus, 3000);
+      setTimeout(pollResidentBonus, 10000);
+    }
+  }).catch(function(err){
+    if (btn){ btn.disabled = false; btn.textContent = old; }
+    toast('提交失败：' + err);
+  });
+}
+
+function refreshFlowers(btn){
+  if (btn && btn.disabled) return;
+  if (btn){ btn.disabled = true; btn.textContent = '统计中…'; }
+  fetchJSON('/api/flowers/refresh', {method: 'POST', body: '{}'}).then(function(j){
+    if (btn){ btn.disabled = false; btn.textContent = '刷新统计'; }
+    if (j.output && window.console) console.log(j.output);
+    if (!j.ok){
+      var last = '';
+      (j.output || '').split('\n').forEach(function(line){
+        if (line.indexOf('鲜花统计：') >= 0) last = line.replace(/^\[[^\]]+\]\s*/, '');
+      });
+      toast('刷新失败：' + (last || j.error || ('code ' + j.code)));
+      return;
+    }
+    FLOWERS = j.flowers || {};
+    COUNTS = j.counts || {};
+    FLOWER_UPDATED = j.updated_at || '';
+    render();
+    toast('鲜花统计已刷新' + (FLOWER_UPDATED ? '（' + FLOWER_UPDATED + '）' : ''));
+  }).catch(function(e){
+    if (btn){ btn.disabled = false; btn.textContent = '刷新统计'; }
+    toast('刷新失败：' + e);
+  });
+}
+
+async function exportFlowers(btn){
+  if (btn && btn.disabled) return;
+  var d = new Date();
+  function two(n){ return (n < 10 ? '0' : '') + n; }
+  var name = 'flowers_' + d.getFullYear() + two(d.getMonth()+1) + two(d.getDate()) + '_' +
+             two(d.getHours()) + two(d.getMinutes()) + two(d.getSeconds()) + '.csv';
+  if (btn){ btn.disabled = true; btn.textContent = '导出中…'; }
+  try {
+    var handle = null;
+    // Chrome/Edge 支持另存为对话框（需 localhost 或 https）；不支持时退回普通下载
+    if (window.showSaveFilePicker){
+      try {
+        handle = await window.showSaveFilePicker({
+          suggestedName: name,
+          types: [{description: 'CSV 文件', accept: {'text/csv': ['.csv']}}]
+        });
+      } catch (e){
+        if (e && e.name === 'AbortError') return;
+        handle = null;
+      }
+    }
+    var res = await fetch('/api/flowers/export.csv?ts=' + Date.now());
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    var blob = await res.blob();
+    if (handle){
+      var w = await handle.createWritable();
+      await w.write(blob);
+      await w.close();
+      toast('已导出：' + handle.name);
+    } else {
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = url;
+      a.download = name;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(function(){ URL.revokeObjectURL(url); }, 1000);
+      toast('已导出：' + name);
+    }
+  } catch (e){
+    toast('导出失败：' + (e && e.message ? e.message : e));
+  } finally {
+    if (btn){ btn.disabled = false; btn.textContent = '导出清单'; }
+  }
+}
+
+/* ================= 日志 ================= */
+var logs = [], MAX = 2000, paused = false, level = 'all', mod = 'all', kw = '';
+var logList = $('logList');
+
+function nowStr(){
+  var d = new Date();
+  return fmt2(d.getHours())+':'+fmt2(d.getMinutes())+':'+fmt2(d.getSeconds());
+}
+
+function esc(s){
+  return String(s).replace(/[&<>]/g, function(c){
+    return {'&':'&amp;','<':'&lt;','>':'&gt;'}[c];
+  });
+}
+
+function addLog(item){
+  logs.push(item);
+  if (logs.length > MAX) logs.shift();
+  if (paused) return;
+  if (!pass(item)) return;
+  var div = document.createElement('div');
+  div.className = 'log-line ' + (item.lv === 'warn' ? 'warn' : item.lv === 'err' ? 'err' : '');
+  div.innerHTML = '<span class="t">[' + (item.t || nowStr()) + ']</span>' +
+                  '<span class="m">[' + esc(item.mod || '未分类') + ']</span>' + esc(item.msg || '');
+  logList.appendChild(div);
+  while (logList.children.length > MAX) logList.removeChild(logList.firstChild);
+  logList.scrollTop = logList.scrollHeight;
+}
+
+function pass(item){
+  if (level !== 'all' && item.lv !== level) return false;
+  if (mod !== 'all' && item.mod !== mod) return false;
+  if (kw && (item.msg || '').indexOf(kw) < 0) return false;
+  return true;
+}
+
+function rerenderLogs(){
+  logList.innerHTML = '';
+  logs.forEach(function(item){
+    if (!pass(item)) return;
+    var div = document.createElement('div');
+    div.className = 'log-line ' + (item.lv === 'warn' ? 'warn' : item.lv === 'err' ? 'err' : '');
+    div.innerHTML = '<span class="t">[' + (item.t || '') + ']</span>' +
+                    '<span class="m">[' + esc(item.mod || '未分类') + ']</span>' + esc(item.msg || '');
+    logList.appendChild(div);
+  });
+  logList.scrollTop = logList.scrollHeight;
+}
+
+function renderModFilter(){
+  var sel = $('modFilter');
+  var names = (LOG_MODULES && LOG_MODULES.length) ? LOG_MODULES.slice()
+              : ['鲜花种植','我的鲜花','我的水滴','顾客订单','居民订单',
+                 '花艺售卖','采集珍珠','公会种植','公会竞赛','福利宝箱',
+                 '我的商城','巧手烹糕','梳丝引线','喵铺消消','弹窗清理',
+                 '自愈','系统','未分类'];
+  sel.innerHTML = '<option value="all">所有模块</option>' + names.map(function(n){
+    return '<option value="' + n + '">' + n + '</option>';
+  }).join('');
+  sel.onchange = function(e){ mod = e.target.value; rerenderLogs(); };
+}
+
+function connectLogs(){
+  if (!window.EventSource){
+    toast('当前浏览器不支持实时日志，请使用 Chrome');
+    return;
+  }
+  var es = new EventSource('/api/logs/stream');
+  es.addEventListener('reset', function(){
+    // 服务端重连时会补发最近 200 行，先清空避免重复
+    logs = [];
+    logList.innerHTML = '';
+  });
+  es.addEventListener('log', function(e){
+    try { addLog(JSON.parse(e.data)); } catch (err) {}
+  });
+  es.addEventListener('state', function(e){
+    try { applyState(JSON.parse(e.data)); } catch (err) {}
+  });
+  es.onerror = function(){
+    // EventSource 会自动重连，这里只提示一次
+    if (!connectLogs._warned){
+      connectLogs._warned = true;
+      setTimeout(function(){ connectLogs._warned = false; }, 5000);
+    }
+  };
+}
+
+$('levelFilter').onchange = function(e){ level = e.target.value; rerenderLogs(); };
+$('logSearch').oninput = function(e){ kw = e.target.value.trim(); rerenderLogs(); };
+$('pauseBtn').onclick = function(e){
+  paused = !paused;
+  e.target.textContent = paused ? '继续' : '暂停';
+  if (!paused) rerenderLogs();
+};
+$('clearBtn').onclick = function(){
+  logs = [];
+  rerenderLogs();
+  fetchJSON('/api/logs/clear', {method:'POST', body:'{}'}).catch(function(){});
+};
+$('exportBtn').onclick = function(){
+  var text = logs.map(function(x){
+    return '[' + (x.t || '') + '] [' + (x.mod || '未分类') + '] ' + (x.msg || '');
+  }).join('\n');
+  var blob = new Blob([text], {type:'text/plain;charset=utf-8'});
+  var a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'gardenkeeper.log';
+  a.click();
+  toast('日志已导出');
+};
+
+init();
+</script>
+</body>
+</html>

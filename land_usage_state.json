@@ -1,0 +1,33 @@
+{
+  "updated_at": "2026-12-08 07:20:23",
+  "total": 64,
+  "rows": [
+    {
+      "flowerId": 23018,
+      "name": "粉绣球",
+      "growSec": 680,
+      "growTime": "11:20",
+      "plots": 4,
+      "remainingSec": 418,
+      "leftCnt": 3
+    },
+    {
+      "flowerId": 23019,
+      "name": "小苍兰",
+      "growSec": 720,
+      "growTime": "12:00",
+      "plots": 4,
+      "remainingSec": 599,
+      "leftCnt": 3
+    },
+    {
+      "flowerId": 23735,
+      "name": "琵琶弦韵",
+      "growSec": 2200,
+      "growTime": "36:40",
+      "plots": 56,
+      "remainingSec": 761,
+      "leftCnt": 2
+    }
+  ]
+}

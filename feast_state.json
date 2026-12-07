@@ -1,0 +1,77 @@
+{
+  "active": false,
+  "times": 3,
+  "reserve": 0,
+  "played": 3,
+  "wins": 3,
+  "rewards": [
+    {
+      "at": "2026-11-28 18:19:09",
+      "items": [
+        {
+          "iid": 1789,
+          "count": 1,
+          "showDetail": true,
+          "hideGetWay": true,
+          "$$idx": 0
+        },
+        {
+          "iid": 11,
+          "count": 2000,
+          "showDetail": true,
+          "hideGetWay": true,
+          "$$idx": 1
+        }
+      ],
+      "text": "花饼×1、金币×2000"
+    },
+    {
+      "at": "2026-11-28 18:19:36",
+      "items": [
+        {
+          "iid": 1789,
+          "count": 1,
+          "showDetail": true,
+          "hideGetWay": true,
+          "$$idx": 0
+        },
+        {
+          "iid": 11,
+          "count": 10000,
+          "showDetail": true,
+          "hideGetWay": true,
+          "$$idx": 1
+        }
+      ],
+      "text": "花饼×1、金币×10000"
+    },
+    {
+      "at": "2026-11-28 18:20:02",
+      "items": [
+        {
+          "iid": 1789,
+          "count": 1,
+          "showDetail": true,
+          "hideGetWay": true,
+          "$$idx": 0
+        },
+        {
+          "iid": 11,
+          "count": 2000,
+          "showDetail": true,
+          "hideGetWay": true,
+          "$$idx": 1
+        }
+      ],
+      "text": "花饼×1、金币×2000"
+    }
+  ],
+  "last_reward": "花饼×1、金币×2000",
+  "last_reward_at": "2026-11-28 18:20:02",
+  "stop_reason": "done",
+  "last_error": "",
+  "started_at": "2026-11-28 18:18:08",
+  "updated_at": "2026-11-29 19:58:26",
+  "fails": 0,
+  "material": 9
+}

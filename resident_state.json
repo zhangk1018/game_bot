@@ -1,0 +1,16 @@
+{
+  "date": "2026-12-08",
+  "counts": {
+    "normal": 0,
+    "satin": 120,
+    "decorate": 120,
+    "team": 2
+  },
+  "limits": {
+    "satin": 120,
+    "decorate": 120,
+    "team": 2
+  },
+  "paused": true,
+  "updated_at": "2026-12-08 07:20:36"
+}

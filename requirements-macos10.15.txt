@@ -1,0 +1,4 @@
+# macOS 10.15 (Catalina, Intel) 专用依赖
+# Playwright 1.22 是最后一个支持 macOS 10.15 的版本，更新的版本要求 macOS 11/12+
+# 只通过 CDP 连接系统 Chrome，不需要执行 playwright install 下载浏览器
+playwright==1.22.0

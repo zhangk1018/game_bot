@@ -1,0 +1,962 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>花园管家 GardenKeeper · 页面设计 v0.6</title>
+<style>
+  :root{
+    --bg:#0b120e;
+    --bg-soft:#101a14;
+    --panel:#142019;
+    --panel-2:#17251d;
+    --line:#223229;
+    --line-soft:#1b2a21;
+    --text:#e6efe8;
+    --text-dim:#9db3a5;
+    --text-faint:#6f887a;
+    --accent:#7bc96f;
+    --accent-2:#4ea36a;
+    --warn:#e5b567;
+    --err:#e06c6c;
+    --info:#6fa8dc;
+    --radius:14px;
+    --shadow:0 10px 30px rgba(0,0,0,.35);
+    --mono:"SFMono-Regular",Menlo,Consolas,"Liberation Mono",monospace;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0;background:
+      radial-gradient(1200px 600px at 80% -10%, rgba(78,163,106,.18), transparent 60%),
+      radial-gradient(900px 500px at 0% 110%, rgba(123,201,111,.10), transparent 55%),
+      var(--bg);
+    color:var(--text);
+    font:14px/1.5 -apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+    overflow:hidden;
+  }
+  /* ---------- 顶部栏 ---------- */
+  header{
+    height:64px;display:flex;align-items:center;gap:18px;padding:0 20px;
+    background:linear-gradient(180deg, rgba(23,37,29,.92), rgba(16,26,20,.92));
+    border-bottom:1px solid var(--line);backdrop-filter:blur(8px);
+  }
+  .brand{display:flex;align-items:center;gap:10px;min-width:230px}
+  .logo{
+    width:34px;height:34px;border-radius:10px;
+    background:linear-gradient(135deg,#7bc96f,#3d8f5e);
+    display:grid;place-items:center;font-size:18px;
+    box-shadow:0 4px 14px rgba(78,163,106,.35);
+  }
+  .brand h1{font-size:16px;margin:0;letter-spacing:.5px}
+  .brand small{display:block;color:var(--text-faint);font-size:11px;letter-spacing:2px}
+  .spacer{flex:1}
+  .btn{
+    height:34px;padding:0 16px;border-radius:9px;border:1px solid var(--line);
+    background:var(--panel-2);color:var(--text);cursor:pointer;font-size:13px;
+    transition:.18s ease;display:inline-flex;align-items:center;gap:7px;
+  }
+  .btn:hover{border-color:#33513f;transform:translateY(-1px)}
+  .btn.primary{background:linear-gradient(135deg,#5eb06a,#3d8f5e);border-color:transparent;color:#071009;font-weight:600}
+  .btn.danger{border-color:rgba(224,108,108,.45);color:#f0a2a2}
+  .btn.ghost{background:transparent}
+  .btn:disabled{opacity:.45;cursor:not-allowed;transform:none}
+  .btn.power{min-width:88px;justify-content:center;font-weight:600}
+  .btn.power.running{
+    background:linear-gradient(135deg,#e06c6c,#b34545);border-color:transparent;color:#1a0a0a;
+    box-shadow:0 6px 18px rgba(224,108,108,.28);
+  }
+  .btn.power.stopped{
+    background:linear-gradient(135deg,#6fd47a,#3d8f5e);border-color:transparent;color:#071009;
+    box-shadow:0 6px 18px rgba(111,212,122,.30);
+  }
+  .design-note{
+    font-size:10px;color:var(--text-faint);border:1px solid var(--line-soft);
+    border-radius:999px;padding:3px 9px;letter-spacing:.5px;
+  }
+  /* ---------- 主体 ---------- */
+  main{
+    display:grid;grid-template-columns:minmax(0,1fr) 330px;
+    height:calc(100vh - 64px - 22vh);min-height:0;
+  }
+  .modules{
+    display:flex;flex-direction:column;min-height:0;overflow:hidden;
+    padding:18px 20px 0;border-right:1px solid var(--line-soft);
+  }
+  .toolbar{display:flex;align-items:center;gap:10px;margin-bottom:14px;flex-wrap:wrap;flex:none}
+  .grid-scroll{flex:1;min-height:0;overflow:auto;padding-bottom:26px}
+  .tabs{display:flex;gap:6px;background:var(--panel);padding:4px;border-radius:10px;border:1px solid var(--line-soft)}
+  .tab{padding:6px 12px;border-radius:7px;font-size:12px;color:var(--text-dim);cursor:pointer;white-space:nowrap}
+  .tab.active{background:rgba(123,201,111,.14);color:var(--accent)}
+  .hint{color:var(--text-faint);font-size:12px}
+  .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+  /* 全部页签：只显示启停，不显示参数 */
+  .grid.mode-all .params-toggle,.grid.mode-all .params{display:none !important}
+  .grid.mode-all .card[data-id="package"] .card-body{display:none}
+  .card{
+    background:linear-gradient(180deg,var(--panel-2),var(--panel));
+    border:1px solid var(--line);border-radius:var(--radius);
+    padding:14px 16px 12px;box-shadow:var(--shadow);position:relative;overflow:hidden;
+    transition:.2s ease;
+  }
+  .card:hover{border-color:#2c4436}
+  .card.disabled{opacity:.55}
+  .card.locked::after{
+    content:"竞赛独占中";position:absolute;top:12px;right:56px;
+    font-size:11px;color:var(--warn);border:1px solid rgba(229,181,103,.35);
+    padding:2px 8px;border-radius:999px;background:rgba(229,181,103,.08);
+  }
+  .card-head{display:flex;align-items:center;gap:10px}
+  .card-title{font-size:14px;font-weight:600;letter-spacing:.3px}
+  .card-tag{font-size:10px;color:var(--text-faint);border:1px solid var(--line);padding:1px 6px;border-radius:6px}
+  .card-status{color:var(--text-faint);font-size:12px;margin-top:6px;min-height:18px}
+  .card-status b{color:var(--text-dim);font-weight:500}
+  .card-body{margin-top:10px;border-top:1px dashed var(--line-soft);padding-top:10px}
+  .params-toggle{
+    display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--text-dim);
+    cursor:pointer;user-select:none;
+  }
+  .params-toggle .caret{transition:.2s;display:inline-block}
+  .params-toggle.open .caret{transform:rotate(90deg)}
+  .params{display:none;margin-top:10px;gap:10px;grid-template-columns:1fr 1fr}
+  .params.open{display:grid}
+  .field{display:flex;flex-direction:column;gap:5px}
+  .field label{font-size:11px;color:var(--text-faint)}
+  .field input,.field select{
+    height:30px;border-radius:7px;border:1px solid var(--line);
+    background:#0d1712;color:var(--text);padding:0 9px;font-size:12px;outline:none;
+  }
+  .field input:focus,.field select:focus{border-color:var(--accent-2)}
+  .field.full{grid-column:1/-1}
+  /* 开关 */
+  .switch{position:relative;width:38px;height:21px;flex:none;margin-left:auto}
+  .switch input{opacity:0;width:0;height:0;position:absolute}
+  .slider{
+    position:absolute;inset:0;background:#243228;border-radius:999px;cursor:pointer;transition:.2s;
+    border:1px solid var(--line);
+  }
+  .slider::before{
+    content:"";position:absolute;width:15px;height:15px;border-radius:50%;
+    left:2px;top:2px;background:#8aa596;transition:.2s;
+  }
+  .switch input:checked + .slider{background:rgba(123,201,111,.25);border-color:rgba(123,201,111,.5)}
+  .switch input:checked + .slider::before{transform:translateX(17px);background:var(--accent)}
+  /* 单选项 */
+  .radio-group{display:flex;gap:8px;flex-wrap:wrap}
+  .radio{
+    padding:5px 12px;border-radius:8px;border:1px solid var(--line);font-size:12px;
+    color:var(--text-dim);cursor:pointer;user-select:none;
+  }
+  .radio.active{color:var(--accent);border-color:rgba(123,201,111,.45);background:rgba(123,201,111,.1)}
+  /* 多选项 */
+  .chips{display:flex;flex-wrap:wrap;gap:6px}
+  .mchip{
+    font-size:11px;padding:4px 11px;border-radius:999px;border:1px solid var(--line);
+    color:var(--text-dim);cursor:pointer;user-select:none;
+  }
+  .mchip.active{color:var(--accent);border-color:rgba(123,201,111,.4);background:rgba(123,201,111,.1)}
+  .mchip.active::before{content:"✓ ";font-size:10px}
+  .mchip.off{opacity:.38;cursor:not-allowed}
+  /* 布局登记 6 行 */
+  .rows{display:grid;gap:6px;margin-top:4px}
+  .row{display:grid;grid-template-columns:88px 1fr 76px;gap:6px;align-items:center}
+  .row.head span{font-size:10px;color:var(--text-faint)}
+  .row select,.row input{height:28px;font-size:12px}
+  /* 我的鲜花品质 */
+  .quality{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-top:8px}
+  .quality div{background:#0f1a14;border:1px solid var(--line-soft);border-radius:9px;padding:6px 4px;text-align:center}
+  .quality b{display:block;font-size:15px}
+  .quality small{font-size:10px;color:var(--text-faint)}
+  .card-action{margin-top:8px;display:flex;gap:8px}
+  .lastline{font-size:11px;color:var(--text-faint);margin-top:8px;line-height:1.5}
+  /* ---------- 右侧概览 ---------- */
+  aside{
+    padding:16px 18px;display:flex;flex-direction:column;gap:12px;overflow:auto;
+    background:linear-gradient(180deg, rgba(18,29,23,.6), transparent);
+  }
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:12px 14px}
+  .panel h3{margin:0 0 8px;font-size:12px;letter-spacing:1px;color:var(--text-faint);font-weight:600}
+  .kv{display:flex;justify-content:space-between;font-size:12px;padding:5px 0;color:var(--text-dim)}
+  .kv span:last-child{color:var(--text)}
+  .health{display:flex;align-items:center;gap:8px;font-size:12px;padding:4px 0;color:var(--text-dim)}
+  .health .ok{color:var(--accent)}
+  .progress{height:6px;border-radius:999px;background:#1c2a21;overflow:hidden;margin:6px 0 2px}
+  .progress i{display:block;height:100%;background:linear-gradient(90deg,#5eb06a,#7bc96f)}
+  .stat-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px}
+  .stat{background:#0f1a14;border:1px solid var(--line-soft);border-radius:10px;padding:8px 10px}
+  .stat b{display:block;font-size:17px;font-weight:600}
+  .stat small{color:var(--text-faint);font-size:11px}
+  /* ---------- 日志 ---------- */
+  .logs{height:22vh;min-height:150px;border-top:1px solid var(--line);
+    background:linear-gradient(180deg,#0c1410,#0a110d);display:flex;flex-direction:column}
+  .log-bar{
+    height:38px;display:flex;align-items:center;gap:8px;padding:0 14px;
+    border-bottom:1px solid var(--line-soft);flex:none;
+  }
+  .chip{
+    font-size:11px;color:var(--text-dim);border:1px solid var(--line);border-radius:999px;
+    padding:3px 10px;cursor:pointer;user-select:none;
+  }
+  .chip.active{color:var(--accent);border-color:rgba(123,201,111,.4);background:rgba(123,201,111,.1)}
+  .log-search{
+    margin-left:auto;height:26px;width:180px;border-radius:7px;border:1px solid var(--line);
+    background:#0b1510;color:var(--text);padding:0 9px;font-size:11px;outline:none;
+  }
+  .log-tools{display:flex;gap:6px;align-items:center}
+  .mini{height:26px;padding:0 10px;font-size:11px;border-radius:7px}
+  #logList{flex:1;overflow:auto;padding:8px 14px 12px;font-family:var(--mono);font-size:12px;line-height:1.65}
+  .log-line{white-space:pre-wrap;word-break:break-all;color:#cfe0d5}
+  .log-line .t{color:#5f7a69;margin-right:8px}
+  .log-line .m{color:#7fb2d9;margin-right:8px}
+  .log-line.warn{color:#e7c98b}
+  .log-line.err{color:#f0a2a2}
+  .log-line.dim{color:#7f978a}
+  .btn.dirty::after{
+    content:"";width:6px;height:6px;border-radius:50%;background:var(--accent);
+    margin-left:6px;box-shadow:0 0 8px var(--accent);
+  }
+  .toast{
+    position:fixed;right:20px;top:76px;background:#1b2b21;border:1px solid var(--line);
+    border-radius:10px;padding:10px 14px;font-size:12px;color:var(--text);
+    box-shadow:var(--shadow);opacity:0;transform:translateY(-8px);transition:.2s;z-index:30;
+  }
+  .toast.show{opacity:1;transform:none}
+  ::-webkit-scrollbar{width:10px;height:10px}
+  ::-webkit-scrollbar-thumb{background:#233329;border-radius:6px;border:2px solid transparent;background-clip:content-box}
+  ::-webkit-scrollbar-track{background:transparent}
+  @media (max-width:1180px){
+    .grid{grid-template-columns:1fr}
+    main{grid-template-columns:1fr}
+    aside{display:none}
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <div class="logo">🌿</div>
+    <div>
+      <h1>花园管家 <span style="color:var(--text-faint);font-weight:400">GardenKeeper</span></h1>
+      <small>LOCAL CONSOLE</small>
+    </div>
+  </div>
+
+  <div class="spacer"></div>
+
+  <button class="btn" id="saveBtnTop">保存</button>
+  <button class="btn power running" id="powerBtn">停止</button>
+</header>
+
+<main>
+  <section class="modules">
+    <div class="toolbar">
+      <div class="tabs" id="tabs">
+        <div class="tab active" data-g="all">全部</div>
+        <div class="tab" data-g="base">基础</div>
+        <div class="tab" data-g="order">订单</div>
+        <div class="tab" data-g="biz">经营</div>
+        <div class="tab" data-g="guild">公会</div>
+        <div class="tab" data-g="other">其他</div>
+      </div>
+      <span class="hint">「全部」只做启停；进入分类页签可设置模块参数</span>
+    </div>
+
+    <div class="grid-scroll">
+      <div class="grid mode-all" id="grid"><!-- 卡片由 JS 渲染 --></div>
+    </div>
+  </section>
+
+  <aside>
+    <div class="panel">
+      <h3>连接状态</h3>
+      <div class="health"><span class="ok">●</span> CDP 已连接 <span style="margin-left:auto;color:var(--text-faint)">127.0.0.1:9222</span></div>
+      <div class="health"><span class="ok">●</span> 专用 Chrome 运行中</div>
+      <div class="health"><span class="ok">●</span> 游戏页面 / 全屏正常</div>
+      <div class="health"><span class="ok">●</span> 当前场景 <span style="margin-left:auto">花园主场景</span></div>
+    </div>
+
+    <div class="panel">
+      <h3>地块概况</h3>
+      <div class="stat-grid">
+        <div class="stat"><b>0</b><small>空地</small></div>
+        <div class="stat"><b>0</b><small>缺水</small></div>
+        <div class="stat"><b>64</b><small>生长中</small></div>
+        <div class="stat"><b>0</b><small>可收</small></div>
+      </div>
+      <div class="kv" style="margin-top:8px"><span>上一轮动作</span><span>4 个 / 38 秒</span></div>
+      <div class="kv"><span>下一轮倒计时</span><span id="nextRound">18s</span></div>
+    </div>
+
+    <div class="panel">
+      <h3>公会竞赛</h3>
+      <div class="kv"><span>本周剩余次数</span><span>1</span></div>
+      <div class="kv"><span>当前任务</span><span>收获浅杏片栗花</span></div>
+      <div class="progress"><i style="width:64%"></i></div>
+      <div class="kv"><span>进度</span><span>180 / 280 朵</span></div>
+      <div class="kv"><span>下个任务开出</span><span>00:11:47</span></div>
+      <div class="kv"><span>执行时段</span><span>周二 09:00 – 周日 21:00</span></div>
+    </div>
+
+    <div class="panel">
+      <h3>自愈与健康</h3>
+      <div class="kv"><span>连续无回包</span><span style="color:var(--accent)">0 / 4</span></div>
+      <div class="kv"><span>离开主场景</span><span>0 分钟</span></div>
+      <div class="kv"><span>最近一次重启</span><span>今天 16:58 · Chrome 自愈</span></div>
+      <div class="kv"><span>布局备份</span><span>0 块竞赛占用</span></div>
+    </div>
+  </aside>
+</main>
+
+<section class="logs">
+  <div class="log-bar">
+    <span style="font-size:12px;color:var(--text-dim);font-weight:600">运行日志</span>
+    <select class="mini" id="levelFilter" style="background:#0b1510;border:1px solid var(--line);color:var(--text);border-radius:7px;height:26px">
+      <option value="all">全部</option>
+      <option value="info">信息</option>
+      <option value="warn">告警</option>
+      <option value="err">错误</option>
+    </select>
+    <select class="mini" id="modFilter" style="background:#0b1510;border:1px solid var(--line);color:var(--text);border-radius:7px;height:26px">
+      <option value="all">所有模块</option>
+      <option value="种植">种植</option>
+      <option value="竞赛">竞赛</option>
+      <option value="公会">公会</option>
+      <option value="订单">订单</option>
+      <option value="花架">花架</option>
+      <option value="自愈">自愈</option>
+    </select>
+    <input class="log-search" id="logSearch" placeholder="搜索日志…">
+    <div class="log-tools">
+      <button class="btn mini ghost" id="pauseBtn">暂停</button>
+      <button class="btn mini ghost" id="clearBtn">清空</button>
+      <button class="btn mini ghost" id="exportBtn">导出</button>
+    </div>
+  </div>
+  <div id="logList"></div>
+</section>
+
+<div class="toast" id="toast"></div>
+
+<script>
+/* ================= 模块与参数（对应 modules.py） ================= */
+const QUALITIES = ['凡品','普品','珍品','华品','仙品'];
+
+/* 鲜花清单来自 flower_stats.json：品质 → 已拥有的鲜花名称 */
+const FLOWERS = {
+  '凡品': ['白百合','康乃馨','铃兰','黄百合','紫桔梗','黄郁金香','紫罗兰','粉郁金香','蝴蝶兰','粉百合',
+           '红玫瑰','雏菊','粉玫瑰','蓝星花','黄玫瑰','紫绣球','山茶花','粉绣球','小苍兰','蓝绣球',
+           '向日葵','鹤望兰','金盏菊','水仙花','非洲菊','红马蹄莲','风铃花','黄马蹄莲','蒲公英','紫马蹄莲',
+           '紫色风信子','合欢花','粉色风信子','茉莉花','嫩黄风信子','明黄如意菊','栀子花','淡粉如意菊',
+           '粉桃花','浅橘如意菊','嫩绿洋桔梗','紫色丁香花'],
+  '普品': ['淡粉矮牵牛','明黄矮牵牛','浅粉乒乓菊','红鹤芋','白鹤芋','薄藤铁线莲','香水百合','凤梨花','迎春花',
+           '水红落新妇','浅紫落新妇','浅蓝落新妇','绿叶苏铁','蓝色满天星','紫矢车菊','粉矢车菊','蓝矢车菊','月蓝乱子草'],
+  '珍品': ['冰蓝矮牵牛','碧落月见草','香槟玫瑰','黑蕊白银莲','轻紫大花葱','蓝叶苏铁','鸳鸯茉莉','赤焰火焰兰',
+           '雾粉麦冬花','藤黄露薇花','莹白露薇花','浅黄绿绒蒿','幽蓝绿绒蒿','粉鹤芋','曼陀罗华','金橙海葵',
+           '粉紫华珊','橘霞华珊','焰绯海葵','胭脂芍药','云锦芍药','轮生冬青','粉红木槿花','梦紫郁金香',
+           '胭粉音符花','云蓝音符花','水蓝球根海棠','浅杏片栗花'],
+  '华品': ['宝珠玉兰','灿若繁星'],
+  '仙品': ['瑶光芙华']
+};
+
+const MODULES = [
+  /* ---------- 基础 ---------- */
+  {
+    id:'myflowers', name:'我的鲜花', tag:'基础', group:'base', enabled:true, locked:false,
+    status:'统计中：49 种 · 更新于 17:40',
+    custom:'quality'
+  },
+  {
+    id:'garden', name:'鲜花种植', tag:'基础', group:'base', enabled:true, locked:false,
+    status:'布局登记 · 64 块（23632×32，23630×32）',
+    params:[
+      {key:'mode', label:'种植模式', type:'radio', full:true,
+       options:[['layout','布局登记'],['stock','补库存']], value:'layout'},
+      {key:'plant_under', label:'库存补足阈值', type:'number', value:600, show_if:['mode','stock']},
+      {key:'rows', label:'布局登记（6 行）', type:'flower_rows', show_if:['mode','layout'],
+       value:[
+         {q:'珍品', name:'水蓝球根海棠', plots:32},
+         {q:'珍品', name:'云蓝音符花', plots:32},
+         {q:'', name:'', plots:''},
+         {q:'', name:'', plots:''},
+         {q:'', name:'', plots:''},
+         {q:'', name:'', plots:''}
+       ]},
+      {key:'free_speedup', label:'免费加速(秒)', type:'number', value:60},
+      {key:'water', label:'自动浇水', type:'switch', value:true}
+    ]
+  },
+
+  /* ---------- 订单 ---------- */
+  {
+    id:'orders', name:'顾客订单', tag:'订单', group:'order', enabled:true, locked:false,
+    status:'上次：完成 3 单',
+    params:[
+      {key:'order_max', label:'订单上限', type:'number', value:350}
+    ]
+  },
+  {
+    id:'residents', name:'居民订单', tag:'订单', group:'order', enabled:true, locked:false,
+    status:'今日次数已达上限，次日 00:00 恢复',
+    params:[
+      {key:'order_max', label:'订单上限', type:'number', value:1320},
+      {key:'types', label:'订单类型（系统类型，多选）', type:'chips', full:true,
+       options:[
+         {label:'绸缎单', supported:true},
+         {label:'建材单', supported:true},
+         {label:'普通居民单', supported:true}
+       ],
+       value:['绸缎单','建材单','普通居民单']}
+    ]
+  },
+
+  /* ---------- 经营 ---------- */
+  {
+    id:'racks', name:'花艺售卖', tag:'经营', group:'biz', enabled:true, locked:false,
+    status:'6 台上架中 · 广告特权剩余 1:08',
+    params:[
+      {key:'rack_num', label:'每台上架数量', type:'number', value:12},
+      {key:'ad_on_mode', label:'广告有效时策略', type:'select', value:'auto',
+       options:[['auto','自动'],['high','高价'],['low','低价']]},
+      {key:'ad_off_mode', label:'广告失效时处理', type:'select', value:'price',
+       options:[['price','设置单价'],['skip','不上架']]},
+      {key:'ad_off_price', label:'失效时单价', type:'number', value:200, show_if:['ad_off_mode','price']}
+    ]
+  },
+  {
+    id:'pearls', name:'采集珍珠', tag:'经营', group:'biz', enabled:false, locked:false,
+    status:'已关闭',
+    params:[
+      {key:'source', label:'雇佣来源', type:'radio', full:true,
+       options:[['friend','好友'],['world','世界']], value:'world'},
+      {key:'max_hire', label:'单轮最多雇佣', type:'number', value:3}
+    ]
+  },
+
+  /* ---------- 公会 ---------- */
+  {
+    id:'guild', name:'公会种植', tag:'公会', group:'guild', enabled:true, locked:false,
+    status:'上次收获：14 株（16:04）',
+    params:[
+      {key:'interval', label:'收获间隔(分钟)', type:'number', value:120}
+    ]
+  },
+  {
+    id:'race', name:'公会竞赛', tag:'公会', group:'guild', enabled:true, locked:false,
+    status:'本周剩余 1 次 · 距下个任务 00:11:47',
+    params:[
+      {key:'score_min', label:'分数阈值（>）', type:'number', value:21},
+      {key:'window', label:'执行时段', type:'text', value:'周二 09:00 – 周日 21:00'},
+      {key:'types', label:'任务类型（系统类型，多选）', type:'chips', full:true,
+       options:[
+         {label:'收获鲜花', supported:true},
+         {label:'顾客订单', supported:true},
+         {label:'居民订单', supported:true},
+         {label:'雇佣珍珠', supported:true},
+         {label:'升级鲜花', supported:true},
+         {label:'制作花艺品', supported:false},
+         {label:'上架花艺品', supported:true},
+         {label:'培育鲜花', supported:false},
+         {label:'宫廷订单', supported:false},
+         {label:'VIP商店购买', supported:false},
+         {label:'材料商店购买', supported:false},
+         {label:'摘取好友花', supported:false},
+         {label:'小动物互动', supported:false}
+       ],
+       value:['收获鲜花','顾客订单','居民订单','升级鲜花','上架花艺品']}
+    ]
+  },
+
+  /* ---------- 其他 ---------- */
+  {
+    id:'ads', name:'弹窗清理', tag:'其他', group:'other', enabled:true, locked:false,
+    status:'上次：关闭活动弹窗 1 个',
+    params:[
+      {key:'daily_ad', label:'每日广告', type:'switch', value:true},
+      {key:'notice', label:'活动公告', type:'switch', value:true},
+      {key:'wish', label:'每日祈愿', type:'switch', value:true}
+    ]
+  },
+  {
+    id:'poll', name:'轮询设置', tag:'系统', group:'other', enabled:true, locked:false,
+    no_switch:true, open_params:true,
+    status:'每轮间隔 30 秒（建议 20–60 秒）',
+    params:[
+      {key:'interval', label:'每次轮询时间(秒)', type:'number', value:30}
+    ]
+  },
+  {
+    id:'farmmap', name:'地图拖动', tag:'其他', group:'other', enabled:true, locked:false,
+    no_switch:true,
+    status:'未锁定：可拖动 / 缩放花园地图',
+    params:[
+      {key:'lock', label:'锁定地块拖动（防误拖）', type:'switch', value:false}
+    ]
+  },
+  {
+    id:'package', name:'代码打包', tag:'其他', group:'other', enabled:true, locked:false,
+    no_switch:true, custom:'package',
+    status:'把当前代码（含页面与文档）打包到 dist/'
+  }
+];
+
+/* ================= 渲染 ================= */
+const grid = document.getElementById('grid');
+let dirty = false;
+let currentGroup = 'all';
+
+function render(){
+  grid.className = 'grid' + (currentGroup === 'all' ? ' mode-all' : '');
+  grid.innerHTML = MODULES
+    .filter(m => currentGroup === 'all' || m.group === currentGroup)
+    .map(cardHtml).join('');
+  MODULES.forEach(syncConditionals);
+}
+
+function cardHtml(m){
+  const body = m.custom === 'quality' ? qualityHtml(m)
+             : m.custom === 'package' ? packageHtml(m)
+             : paramsHtml(m);
+  return `
+    <div class="card ${m.enabled ? '' : 'disabled'} ${m.locked ? 'locked' : ''}" data-id="${m.id}">
+      <div class="card-head">
+        <span class="card-title">${m.name}</span>
+        <span class="card-tag">${m.tag}</span>
+        ${m.no_switch ? '' : `
+        <label class="switch">
+          <input type="checkbox" ${m.enabled ? 'checked' : ''} data-role="enable" ${m.locked ? 'disabled' : ''}>
+          <span class="slider"></span>
+        </label>`}
+      </div>
+      <div class="card-status">${m.status}</div>
+      ${body}
+    </div>`;
+}
+
+function qualityHtml(m){
+  return `
+    <div class="card-body">
+      <div class="quality">
+        <div><b>12</b><small>凡品</small></div>
+        <div><b>18</b><small>普品</small></div>
+        <div><b>12</b><small>珍品</small></div>
+        <div><b>6</b><small>华品</small></div>
+        <div><b>1</b><small>仙品</small></div>
+      </div>
+      <div class="card-action">
+        <button class="btn mini ghost" data-role="refresh-flowers">刷新统计</button>
+        <button class="btn mini ghost" data-role="detail-flowers">查看清单</button>
+      </div>
+    </div>`;
+}
+
+function packageHtml(m){
+  return `
+    <div class="card-body">
+      <div class="card-action">
+        <button class="btn mini primary" data-role="package">打包最新代码</button>
+      </div>
+      <div class="lastline">正式页面会调用 /api/package，生成 dist/gardenkeeper_时间戳.zip</div>
+    </div>`;
+}
+
+function paramsHtml(m){
+  if(!m.params) return '';
+  // 分类页签默认展开参数；「全部」页签只做启停
+  const open = (m.open_params || currentGroup !== 'all') ? ' open' : '';
+  return `
+    <div class="card-body">
+      <div class="params-toggle${open}" data-role="toggle"><span class="caret">›</span> 参数</div>
+      <div class="params${open}">${m.params.map(p => fieldHtml(m, p)).join('')}</div>
+    </div>`;
+}
+
+function fieldHtml(m, p){
+  const show = p.show_if ? ` data-show-if="${p.show_if[0]}:${p.show_if[1]}"` : '';
+  if(p.type === 'switch'){
+    return `<div class="field full" style="flex-direction:row;align-items:center;justify-content:space-between"${show}>
+      <label style="color:var(--text-dim)">${p.label}</label>
+      <label class="switch" style="margin:0">
+        <input type="checkbox" ${p.value ? 'checked' : ''} data-id="${m.id}" data-key="${p.key}" data-type="switch">
+        <span class="slider"></span>
+      </label>
+    </div>`;
+  }
+  if(p.type === 'radio'){
+    return `<div class="field full"${show}><label>${p.label}</label>
+      <div class="radio-group" data-id="${m.id}" data-key="${p.key}">
+        ${p.options.map(([v,t]) => `
+          <span class="radio ${v === p.value ? 'active' : ''}" data-value="${v}">${t}</span>`).join('')}
+      </div></div>`;
+  }
+  if(p.type === 'chips'){
+    const chips = p.options.map(o => {
+      const label = typeof o === 'string' ? o : o.label;
+      const sup = typeof o === 'string' ? true : o.supported !== false;
+      const active = sup && p.value.indexOf(label) >= 0;
+      return `<span class="mchip ${active ? 'active' : ''} ${sup ? '' : 'off'}"
+        data-value="${label}" data-supported="${sup ? 1 : 0}"
+        title="${sup ? '' : '该类型暂未实现'}">${label}${sup ? '' : ' · 暂不支持'}</span>`;
+    }).join('');
+    return `<div class="field full"${show}><label>${p.label}</label>
+      <div class="chips" data-id="${m.id}" data-key="${p.key}">${chips}</div></div>`;
+  }
+  if(p.type === 'flower_rows'){
+    const rows = p.value.map((r, i) => {
+      const names = FLOWERS[r.q] || [];
+      const nameOpts = ['<option value="">请选择鲜花</option>']
+        .concat(names.map(n => `<option ${n === r.name ? 'selected' : ''}>${n}</option>`)).join('');
+      return `
+      <div class="row" data-row="${i}">
+        <select data-id="${m.id}" data-key="rows" data-row="${i}" data-col="q">
+          <option value="">请选择品质</option>
+          ${QUALITIES.map(q => `<option ${q === r.q ? 'selected' : ''}>${q}</option>`).join('')}
+        </select>
+        <select data-id="${m.id}" data-key="rows" data-row="${i}" data-col="name" ${names.length ? '' : 'disabled'}>
+          ${nameOpts}
+        </select>
+        <input type="number" placeholder="地块数" value="${r.plots}" data-id="${m.id}" data-key="rows" data-row="${i}" data-col="plots">
+      </div>`;
+    }).join('');
+    return `<div class="field full"${show}><label>${p.label}</label>
+      <div class="rows">
+        <div class="row head"><span>鲜花品质</span><span>鲜花名称</span><span>地块数</span></div>
+        ${rows}
+      </div></div>`;
+  }
+  if(p.type === 'select'){
+    return `<div class="field"${show}><label>${p.label}</label>
+      <select data-id="${m.id}" data-key="${p.key}">
+        ${p.options.map(([v,t]) => `<option value="${v}" ${v === p.value ? 'selected' : ''}>${t}</option>`).join('')}
+      </select></div>`;
+  }
+  return `<div class="field"${show}><label>${p.label}</label>
+    <input type="${p.type === 'number' ? 'number' : 'text'}" value="${p.value}" data-id="${m.id}" data-key="${p.key}">
+  </div>`;
+}
+
+/* 按当前取值显示/隐藏联动字段 */
+function syncConditionals(m){
+  const card = grid.querySelector(`.card[data-id="${m.id}"]`);
+  if(!card) return;
+  card.querySelectorAll('[data-show-if]').forEach(el => {
+    const [key, val] = el.dataset.showIf.split(':');
+    const p = (m.params || []).find(x => x.key === key);
+    el.style.display = (p && String(p.value) === val) ? '' : 'none';
+  });
+}
+
+render();
+
+/* ================= 交互 ================= */
+grid.addEventListener('click', e => {
+  const toggle = e.target.closest('[data-role="toggle"]');
+  if(toggle){
+    toggle.classList.toggle('open');
+    toggle.parentElement.querySelector('.params').classList.toggle('open');
+    return;
+  }
+  if(e.target.dataset.role === 'refresh-flowers'){
+    toast('已刷新鲜花统计');
+    log('自愈','info','我的鲜花统计已刷新：49 种');
+    return;
+  }
+  if(e.target.dataset.role === 'detail-flowers'){
+    toast('清单功能将在正式版打开弹窗展示');
+    return;
+  }
+  if(e.target.dataset.role === 'package'){
+    toast('正式页面会把最新代码打包到 dist/ 目录');
+    return;
+  }
+  // 单选
+  const radio = e.target.closest('.radio');
+  if(radio){
+    const wrap = radio.parentElement;
+    const m = MODULES.find(x => x.id === wrap.dataset.id);
+    const p = m.params.find(x => x.key === wrap.dataset.key);
+    p.value = radio.dataset.value;
+    wrap.querySelectorAll('.radio').forEach(x => x.classList.remove('active'));
+    radio.classList.add('active');
+    syncConditionals(m);
+    markDirty();
+    log('self','dim', `${m.name} · ${p.label} → ${radio.textContent.trim()}`);
+    return;
+  }
+  // 多选
+  const chip = e.target.closest('.mchip');
+  if(chip){
+    if(chip.dataset.supported === '0'){
+      toast('该类型系统里有，但程序暂未实现，先不勾选');
+      return;
+    }
+    const wrap = chip.parentElement;
+    const m = MODULES.find(x => x.id === wrap.dataset.id);
+    const p = m.params.find(x => x.key === wrap.dataset.key);
+    const v = chip.dataset.value;
+    const i = p.value.indexOf(v);
+    if(i >= 0) p.value.splice(i, 1); else p.value.push(v);
+    chip.classList.toggle('active');
+    markDirty();
+    log('self','dim', `${m.name} · ${p.label} → ${p.value.join('、') || '（空）'}`);
+    return;
+  }
+});
+
+grid.addEventListener('change', e => {
+  const t = e.target;
+  if(t.dataset.role === 'enable'){
+    const card = t.closest('.card');
+    const m = MODULES.find(x => x.id === card.dataset.id);
+    m.enabled = t.checked;
+    m.status = t.checked ? '已启用，等待下一轮' : '已关闭';
+    markDirty();
+    render();
+    log('self','info',`${m.name} 已${t.checked ? '启用' : '关闭'}`);
+    return;
+  }
+  if(!t.dataset.id) return;
+  const m = MODULES.find(x => x.id === t.dataset.id);
+  if(!m || !m.params) return;
+  const p = m.params.find(x => x.key === t.dataset.key);
+  if(!p) return;
+  if(p.type === 'switch'){
+    p.value = t.checked;
+  } else if(p.type === 'flower_rows'){
+    const row = Number(t.dataset.row), col = t.dataset.col;
+    if(col === 'q'){
+      p.value[row].q = t.value;
+      p.value[row].name = '';
+      // 品质变化后，重新填充该行的鲜花名称下拉
+      const card = t.closest('.card');
+      const nameSel = card.querySelector(`select[data-key="rows"][data-row="${row}"][data-col="name"]`);
+      const names = FLOWERS[t.value] || [];
+      nameSel.innerHTML = '<option value="">请选择鲜花</option>' +
+        names.map(n => `<option>${n}</option>`).join('');
+      nameSel.disabled = !names.length;
+    } else if(col === 'name'){
+      p.value[row].name = t.value;
+    } else {
+      p.value[row].plots = t.value === '' ? '' : Number(t.value);
+    }
+  } else {
+    p.value = t.value;
+  }
+  syncConditionals(m);
+  markDirty();
+  log('self','dim', `${m.name} · ${p.label} → ${t.value}`);
+});
+
+function markDirty(){
+  dirty = true;
+  // 不弹提示，只在「保存」按钮上加一个绿色小圆点表示有改动
+  document.getElementById('saveBtnTop').classList.add('dirty');
+}
+
+const saveBtnTop = document.getElementById('saveBtnTop');
+saveBtnTop.onclick = () => {
+  if(!dirty){
+    toast('没有需要保存的修改');
+    return;
+  }
+  dirty = false;
+  saveBtnTop.classList.remove('dirty');
+  if(running){
+    simulateRestart('配置已保存，正在重启以生效…');
+  } else {
+    log('self','info','配置已保存（当前未运行）');
+    toast('配置已保存');
+  }
+};
+
+/* ================= 顶部状态 ================= */
+let running = true, restarting = false;
+function fmt(n){ return String(n).padStart(2,'0'); }
+
+function setRunningState(state){
+  const power = document.getElementById('powerBtn');
+  power.classList.remove('running','stopped');
+  document.getElementById('saveBtnTop').disabled = state === 'restarting';
+  if(state === 'running'){
+    power.textContent = '停止';
+    power.classList.add('running');
+    power.disabled = false;
+    running = true;
+  } else if(state === 'stopped'){
+    power.textContent = '启动';
+    power.classList.add('stopped');
+    power.disabled = false;
+    running = false;
+  } else {
+    power.textContent = '重启中…';
+    power.classList.add('running');
+    power.disabled = true;
+    running = false;
+  }
+}
+
+document.getElementById('powerBtn').onclick = () => {
+  if(restarting) return;
+  if(running){
+    log('self','warn','收到停止指令');
+    setRunningState('stopped');
+    toast('已停止');
+  } else {
+    log('self','info','收到启动指令');
+    setRunningState('running');
+    toast('已启动');
+  }
+};
+
+function simulateRestart(msg){
+  if(restarting) return;
+  restarting = true;
+  setRunningState('restarting');
+  log('self','warn',msg);
+  setTimeout(() => {
+    restarting = false;
+    setRunningState('running');
+    log('self','info','重启完成，已连接 CDP，页面：我们的花园世界');
+    toast('重启完成');
+  }, 1600);
+}
+
+/* ================= 日志 ================= */
+const logList = document.getElementById('logList');
+let logs = [], paused = false, level = 'all', mod = 'all', kw = '';
+const MAX = 2000;
+
+const SAMPLE = [
+  ['竞赛','info','刷新任务列表（阈值 >21 分）：满足条件 0，本周剩余 1'],
+  ['种植','info','地块 64：空 0 / 缺水 0 / 生长 62 / 可收 2'],
+  ['种植','info','免费加速 2 块（land7、land6）'],
+  ['种植','info','批量收获生效 2/2'],
+  ['订单','info','顾客单完成 3 单'],
+  ['花架','info','花架上架 台4：花艺 311905 × 12（单价 1088）→ 成功'],
+  ['公会','dim','公会鲜花收获：14 株'],
+  ['自愈','warn','连续 2 次请求无回包，继续观察'],
+  ['种植','dim','本轮执行 4 个动作'],
+  ['竞赛','dim','竞赛种植结束：24 块竞赛地块恢复原布局/库存规则种植']
+];
+
+function now(){ const d = new Date(); return `${fmt(d.getHours())}:${fmt(d.getMinutes())}:${fmt(d.getSeconds())}`; }
+
+function log(modName, lv, msg){
+  const item = {t: now(), mod: modName, lv, msg};
+  logs.push(item);
+  if(logs.length > MAX) logs.shift();
+  if(!paused) appendLine(item);
+}
+
+function appendLine(item){
+  if(!pass(item)) return;
+  const div = document.createElement('div');
+  div.className = 'log-line ' + (item.lv === 'warn' ? 'warn' : item.lv === 'err' ? 'err' : item.lv === 'dim' ? 'dim' : '');
+  div.innerHTML = `<span class="t">[${item.t}]</span><span class="m">[${item.mod}]</span>${escapeHtml(item.msg)}`;
+  logList.appendChild(div);
+  while(logList.children.length > MAX) logList.removeChild(logList.firstChild);
+  if(document.getElementById('modFilter').value === 'all') logList.scrollTop = logList.scrollHeight;
+}
+
+function pass(item){
+  if(level !== 'all' && item.lv !== level) return false;
+  if(mod !== 'all' && item.mod !== mod) return false;
+  if(kw && item.msg.indexOf(kw) < 0) return false;
+  return true;
+}
+function escapeHtml(s){ return s.replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c])); }
+
+function rerenderLogs(){
+  logList.innerHTML = '';
+  logs.forEach(item => {
+    if(!pass(item)) return;
+    const div = document.createElement('div');
+    div.className = 'log-line ' + (item.lv === 'warn' ? 'warn' : item.lv === 'err' ? 'err' : item.lv === 'dim' ? 'dim' : '');
+    div.innerHTML = `<span class="t">[${item.t}]</span><span class="m">[${item.mod}]</span>${escapeHtml(item.msg)}`;
+    logList.appendChild(div);
+  });
+  logList.scrollTop = logList.scrollHeight;
+}
+
+document.getElementById('levelFilter').onchange = e => { level = e.target.value; rerenderLogs(); };
+document.getElementById('modFilter').onchange = e => { mod = e.target.value; rerenderLogs(); };
+document.getElementById('logSearch').oninput = e => { kw = e.target.value.trim(); rerenderLogs(); };
+document.getElementById('pauseBtn').onclick = e => {
+  paused = !paused; e.target.textContent = paused ? '继续' : '暂停';
+  toast(paused ? '日志已暂停滚动' : '日志继续滚动');
+};
+document.getElementById('clearBtn').onclick = () => { logs = []; rerenderLogs(); };
+document.getElementById('exportBtn').onclick = () => {
+  const text = logs.map(x => `[${x.t}] [${x.mod}] ${x.msg}`).join('\n');
+  const blob = new Blob([text], {type:'text/plain;charset=utf-8'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'gardenkeeper.log';
+  a.click();
+  toast('日志已导出');
+};
+
+[
+  ['自愈','info','已连接 CDP，页面：我们的花园世界'],
+  ['种植','info','布局登记完成：64 块（23632×32，23630×32）'],
+  ['竞赛','info','已有认领中的任务 #44 收获280朵浅杏片栗花（21 分）'],
+  ['种植','info','地块 64：空 0 / 缺水 0 / 生长 64 / 可收 0']
+].forEach(([m,l,msg]) => log(m,l,msg));
+
+let sampleIdx = 0;
+setInterval(() => {
+  if(!running || paused) return;
+  const [m,l,msg] = SAMPLE[sampleIdx % SAMPLE.length];
+  sampleIdx++;
+  log(m, l, msg);
+}, 2600);
+
+let next = 18;
+setInterval(() => {
+  next = next <= 1 ? 30 : next - 1;
+  document.getElementById('nextRound').textContent = next + 's';
+}, 1000);
+
+let toastTimer = null;
+function toast(msg){
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 1800);
+}
+
+/* ================= 页签 ================= */
+document.querySelectorAll('#tabs .tab').forEach(tab => {
+  tab.onclick = () => {
+    document.querySelectorAll('#tabs .tab').forEach(t => t.classList.remove('active'));
+    tab.classList.add('active');
+    currentGroup = tab.dataset.g;
+    render();
+    if(currentGroup !== 'all'){
+      document.querySelectorAll('.params-toggle').forEach(t => {
+        t.classList.add('open');
+        const p = t.parentElement.querySelector('.params');
+        if(p) p.classList.add('open');
+      });
+    }
+  };
+});
+
+/* 演示：竞赛独占时锁定其它卡片 */
+function simulateRaceExclusive(on){
+  MODULES.forEach(m => { if(m.id !== 'race') m.locked = on; });
+  render();
+  if(currentGroup !== 'all'){
+    document.querySelectorAll('.params-toggle').forEach(t => {
+      t.classList.add('open');
+      const p = t.parentElement.querySelector('.params');
+      if(p) p.classList.add('open');
+    });
+  }
+  log('竞赛', on ? 'warn' : 'info', on ? '任务即将开出，暂停其它模块（独占）' : '独占结束，恢复其它任务');
+}
+window.simulateRaceExclusive = simulateRaceExclusive;
+</script>
+</body>
+</html>

@@ -1,0 +1,10 @@
+# 运行环境与登录态（体积大且含账号信息，不入库）
+.venv/
+.chrome-profile/
+logs/
+dist/
+__pycache__/
+*.pyc
+
+# macOS
+.DS_Store

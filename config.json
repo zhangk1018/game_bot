@@ -1,0 +1,141 @@
+{
+  "version": 1,
+  "config_version": 2,
+  "modules": {
+    "myflowers": {
+      "enabled": true
+    },
+    "water": {
+      "enabled": true,
+      "ad": true,
+      "free": true
+    },
+    "garden": {
+      "enabled": true,
+      "mode": "stock",
+      "plant_under": 2850,
+      "layout": [
+        {
+          "quality": "凡品",
+          "name": "浅橘如意菊",
+          "plots": 40
+        },
+        {
+          "quality": "凡品",
+          "name": "粉桃花",
+          "plots": 8
+        },
+        {
+          "quality": "",
+          "name": "",
+          "plots": 0
+        },
+        {
+          "quality": "",
+          "name": "",
+          "plots": 0
+        },
+        {
+          "quality": "",
+          "name": "",
+          "plots": 0
+        },
+        {
+          "quality": "",
+          "name": "",
+          "plots": 0
+        },
+        {
+          "quality": "",
+          "name": "",
+          "plots": 0
+        },
+        {
+          "quality": "",
+          "name": "",
+          "plots": 0
+        }
+      ],
+      "default_mode": "empty",
+      "default_quality": "华品",
+      "default_name": "琵琶弦韵",
+      "water": true,
+      "free_speedup": true
+    },
+    "shop": {
+      "enabled": true
+    },
+    "welfare": {
+      "enabled": true
+    },
+    "orders": {
+      "enabled": true,
+      "order_max": 350
+    },
+    "residents": {
+      "enabled": true,
+      "order_max": 500,
+      "types": [
+        "satin",
+        "decorate",
+        "team"
+      ]
+    },
+    "racks": {
+      "enabled": true,
+      "rack_num": 12,
+      "ad_on_mode": "low"
+    },
+    "pearls": {
+      "enabled": true,
+      "source": "world",
+      "max_hire": 3,
+      "draw_budget": 10000
+    },
+    "guild": {
+      "enabled": true,
+      "interval": 120
+    },
+    "race": {
+      "enabled": false,
+      "score_min": 21,
+      "window": "周二 09:00 – 周日 21:00",
+      "types": [
+        3036,
+        3016,
+        3006,
+        3023,
+        3035,
+        3030
+      ]
+    },
+    "feast": {
+      "enabled": false,
+      "times": 3,
+      "reserve": 0
+    },
+    "spool": {
+      "enabled": true
+    },
+    "meow": {
+      "enabled": true,
+      "games": 1
+    },
+    "ads": {
+      "enabled": true,
+      "daily_ad": true,
+      "notice": true,
+      "wish": true
+    },
+    "poll": {
+      "enabled": true,
+      "interval": 30
+    },
+    "package": {
+      "enabled": true
+    },
+    "cleanup": {
+      "enabled": true
+    }
+  }
+}
