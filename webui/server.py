@@ -36,7 +36,7 @@ import sys
 import threading
 import time
 import zipfile
-from datetime import datetime
+from datetime import datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse, parse_qs
@@ -62,6 +62,8 @@ SHOP_GIFT_REQUEST_FILE = ROOT / "shop_gift.request"
 SHOP_GIFT_STATE_FILE = ROOT / "shop_gift_state.json"
 PEARL_FREE_REQUEST_FILE = ROOT / "pearl_free.request"
 PEARL_FREE_STATE_FILE = ROOT / "pearl_free_state.json"
+PEARL_PLACES_STATE_FILE = ROOT / "pearl_state.json"
+GUILD_STATE_FILE = ROOT / "guild_state.json"
 PEARL_DRAW_REQUEST_FILE = ROOT / "pearl_draw.request"
 FEAST_REQUEST_FILE = ROOT / "feast.request"
 FEAST_STATE_FILE = ROOT / "feast_state.json"
@@ -157,6 +159,48 @@ def _tail_lines(path: Path, limit: int) -> list:
     if size > chunk and lines:
         lines = lines[1:]        # 首行可能被截断
     return lines[-limit:]
+
+
+def _tail_lines_since(path: Path, hours: int, limit: int) -> list:
+    """从文件末尾向前读取，返回最近 N 小时内最多 limit 行（按时间升序）。
+
+    新日志行带完整日期；旧格式 [HH:MM:SS] 无法确定日期，视为超出时间窗口。
+    """
+    try:
+        size = path.stat().st_size
+    except OSError:
+        return []
+    cutoff = datetime.now() - timedelta(hours=hours)
+    block = 64 * 1024
+    pos = size
+    tail = b""
+    out = []
+    with open(path, "rb") as f:
+        while pos > 0 and len(out) < limit:
+            n = min(block, pos)
+            pos -= n
+            f.seek(pos)
+            data = f.read(n) + tail
+            lines = data.split(b"\n")
+            tail = lines[0] if pos > 0 else b""
+            complete = lines if pos == 0 else lines[1:]
+            for raw in reversed(complete):
+                if not raw.strip():
+                    continue
+                line = raw.decode("utf-8", "ignore")
+                m = _TIME_RE.match(line)
+                if not m or " " not in m.group(1):
+                    return list(reversed(out))     # 旧格式，停止向前
+                try:
+                    dt = datetime.strptime(m.group(1), "%Y-%m-%d %H:%M:%S")
+                except ValueError:
+                    return list(reversed(out))
+                if dt < cutoff:
+                    return list(reversed(out))
+                out.append(line)
+                if len(out) >= limit:
+                    break
+    return list(reversed(out))
 
 
 def latest_stats() -> dict:
@@ -339,14 +383,14 @@ def infer_level(msg: str) -> str:
     return "info"
 
 
-_TIME_RE = re.compile(r"^\[(\d{2}:\d{2}:\d{2})\]\s?(.*)$")
+_TIME_RE = re.compile(r"^\[(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}|\d{2}:\d{2}:\d{2})\]\s?(.*)$")
 _TAG_RE = re.compile(r"^\[([^\[\]]{1,20})\]\s?(.*)$")
 
 
 def parse_log_line(line: str) -> dict:
     """解析一行运行日志。
 
-    新格式：[HH:MM:SS] [模块] 正文 —— 模块直接取自日志自身，不做关键词猜测；
+    新格式：[YYYY-MM-DD HH:MM:SS] [模块] 正文 —— 模块直接取自日志自身，不做关键词猜测；
     旧格式：[HH:MM:SS] 正文 —— 仅对历史日志用 infer_module 兜底。
     """
     m = _TIME_RE.match(line)
@@ -588,7 +632,21 @@ def pearl_free_state() -> dict:
         draw["config_budget"] = int(pearls.get("draw_budget") or 0)
     except Exception:
         pass
-    return {"ok": True, "free": data, "draw": draw}
+    try:
+        places = json.loads(PEARL_PLACES_STATE_FILE.read_text("utf-8"))
+    except Exception:
+        places = {}
+    return {"ok": True, "free": data, "draw": draw, "places": places}
+
+
+def guild_state() -> dict:
+    """读取挂机写入的公会地块状态（每块地的等级/鲜花/工作状态）"""
+    try:
+        data = json.loads(GUILD_STATE_FILE.read_text("utf-8"))
+    except Exception:
+        data = {}
+    data["ok"] = True
+    return data
 
 
 def pearl_draw_start() -> dict:
@@ -675,6 +733,27 @@ def meow_ctl(action: str, games: int = 1) -> dict:
         return json.loads(lines[-1])
     except Exception:
         return {"ok": False, "error": lines[-1][:300]}
+
+
+# 状态轮询缓存：spool 状态每次都要起 Python + Playwright 连游戏页，2~5 秒级轮询太贵
+_STATUS_CACHE_TTL = 10.0
+_status_cache = {}
+
+
+def cached_status(key: str, fn) -> dict:
+    """状态类接口 10 秒内直接返回缓存，避免反复拉起子进程"""
+    now = time.time()
+    hit = _status_cache.get(key)
+    if hit and now - hit[0] < _STATUS_CACHE_TTL:
+        return hit[1]
+    val = fn()
+    _status_cache[key] = (now, val)
+    return val
+
+
+def drop_status_cache(key: str) -> None:
+    """启停操作后立刻失效缓存，下一次轮询拿到最新状态"""
+    _status_cache.pop(key, None)
 
 
 def spool_ctl(action: str) -> dict:
@@ -1045,12 +1124,14 @@ class Handler(BaseHTTPRequestHandler):
             self._json(shop_gift_state())
         elif path == "/api/pearl/free":
             self._json(pearl_free_state())
+        elif path == "/api/guild/state":
+            self._json(guild_state())
         elif path == "/api/feast/state":
             self._json(feast_state())
         elif path == "/api/spool/status":
-            self._json(spool_ctl("status"))
+            self._json(cached_status("spool", lambda: spool_ctl("status")))
         elif path == "/api/meow/status":
-            self._json(meow_ctl("status"))
+            self._json(cached_status("meow", lambda: meow_ctl("status")))
         elif path == "/api/welfare":
             self._json(welfare_state())
         elif path == "/api/racks":
@@ -1070,10 +1151,19 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/api/logs":
             q = parse_qs(u.query)
             try:
-                limit = max(1, min(2000, int((q.get("limit") or ["500"])[0])))
+                limit = max(1, min(5000, int((q.get("limit") or ["500"])[0])))
             except ValueError:
                 limit = 500
-            items = [parse_log_line(x) for x in _tail_lines(LOGFILE, limit)]
+            raw_hours = (q.get("hours") or [""])[0]
+            if raw_hours:
+                try:
+                    hours = max(1, min(24, int(raw_hours)))
+                except ValueError:
+                    hours = 24
+                lines = _tail_lines_since(LOGFILE, hours, limit)
+            else:
+                lines = _tail_lines(LOGFILE, limit)
+            items = [parse_log_line(x) for x in lines]
             self._json({"logs": items})
         elif path == "/api/logs/stream":
             self._stream_logs()
@@ -1108,13 +1198,17 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/api/feast/start":
             self._json(feast_start())
         elif path == "/api/spool/start":
+            drop_status_cache("spool")
             self._json(spool_ctl("start"))
         elif path == "/api/spool/stop":
+            drop_status_cache("spool")
             self._json(spool_ctl("stop"))
         elif path == "/api/meow/start":
+            drop_status_cache("meow")
             body = self._body() or {}
             self._json(meow_ctl("start", body.get("games", 1)))
         elif path == "/api/meow/stop":
+            drop_status_cache("meow")
             self._json(meow_ctl("stop"))
         elif path == "/api/welfare/draw":
             self._json(welfare_draw())
@@ -1167,10 +1261,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Connection", "keep-alive")
         self.end_headers()
         try:
-            # 连接/重连时先让页面清空旧列表，避免补发 200 行造成重复
+            # 连接/重连时让页面清空旧列表；历史日志由页面按所选时间范围调用 /api/logs 拉取
             self._sse_send("reset", {})
-            for line in _tail_lines(LOGFILE, 200):
-                self._sse_send("log", parse_log_line(line))
             pos = LOGFILE.stat().st_size if LOGFILE.exists() else 0
             last_state = 0.0
             while True:

@@ -168,6 +168,22 @@
   .race-sub{font-size:11px;color:var(--text-faint);margin-top:2px}
   .race-task.alert .race-sub{color:var(--err)}
   .race-task.warn .race-sub{color:var(--warn)}
+  /* 采集珍珠：各采集位雇佣状态 */
+  .pd-table{margin-top:6px;max-height:220px;overflow:auto;display:grid;gap:3px}
+  .pd-row{padding:4px 0;border-top:1px solid var(--line-soft);font-size:11px;color:var(--text-dim)}
+  .pd-row:first-child{border-top:0}
+  .pd-head{display:flex;justify-content:space-between;gap:8px}
+  .pd-head b{color:var(--text);font-weight:600}
+  .pd-sub{color:var(--text-faint);font-size:10.5px;margin-top:1px}
+  .pd-empty{color:var(--text-faint);font-size:11px;padding:4px 0}
+  /* 公会种植：每块地等级与工作状态 */
+  .gd-table{margin-top:6px;max-height:240px;overflow:auto;display:grid;gap:2px}
+  .gd-row{display:grid;grid-template-columns:52px 52px minmax(0,1fr) 84px;gap:6px;
+    font-size:11px;color:var(--text-dim);align-items:center;padding:2px 0}
+  .gd-row.head{color:var(--text-faint);font-size:10px}
+  .gd-row .gd-state{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .gd-row .gd-state.ready{color:var(--accent)}
+  .gd-row .gd-state.empty{color:var(--text-faint)}
   /* ---------- 首页总览 ---------- */
   .home-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:start}
   .home-grid .card.span2{grid-column:1/-1}
@@ -345,6 +361,11 @@
 <section class="logs">
   <div class="log-bar">
     <span style="font-size:12px;color:var(--text-dim);font-weight:600">运行日志</span>
+    <select class="mini" id="rangeFilter" style="background:#0b1510;border:1px solid var(--line);color:var(--text);border-radius:7px;height:26px">
+      <option value="1">最近 1 小时</option>
+      <option value="6">最近 6 小时</option>
+      <option value="24" selected>最近 24 小时</option>
+    </select>
     <select class="mini" id="levelFilter" style="background:#0b1510;border:1px solid var(--line);color:var(--text);border-radius:7px;height:26px">
       <option value="all">全部</option>
       <option value="info">信息</option>
@@ -387,7 +408,9 @@ var SHOP_GIFT = {};         // 免费元宝礼包领取状态（来自 shop_gift
 var WELFARE = {};           // 福利宝箱状态（来自 welfare_state.json）
 var RACKS = {};             // 花架售卖状态（来自 racks_state.json）
 var PEARL_FREE = {};        // 免费珍珠领取状态（来自 pearl_free_state.json）
+var PEARL_PLACES = {};      // 各采集位雇佣状态（来自 pearl_state.json）
 var PEARL_DRAW = {};        // 珍珠抽奖状态（来自 pearl_draw_state.json）
+var GUILD = {};             // 公会地块状态（来自 guild_state.json）
 var FEAST = {};             // 巧手烹糕状态（来自 feast_state.json）
 var SPOOL = {};             // 梳丝引线自动游玩状态（来自 spool_auto.py）
 var MEOW = {};              // 喵铺消消自动游玩状态（来自 meow_shop.py）
@@ -438,18 +461,36 @@ function fmtSize(n){
 }
 
 /* ================= 初始化 ================= */
+/* 后台标签页暂停轮询与日志渲染：控制台常驻后台，避免空耗 CPU */
+var POLLERS = [];
+function pollEvery(fn, ms){
+  POLLERS.push(fn);
+  setInterval(function(){ if (!document.hidden) fn(); }, ms);
+}
+document.addEventListener('visibilitychange', function(){
+  if (document.hidden) {
+    // 后台标签页断开日志流，减少 SSE 推送与页面渲染开销
+    if (logES){ try { logES.close(); } catch (e) {} logES = null; }
+    return;
+  }
+  POLLERS.forEach(function(fn){ try { fn(); } catch (e) {} });
+  if (typeof connectLogs === 'function') connectLogs();
+  if (typeof rerenderLogs === 'function') rerenderLogs();
+});
+
 function init(){
   Promise.all([fetchJSON('/api/config'), fetchJSON('/api/flowers'),
                fetchJSON('/api/state'), fetchJSON('/api/water'),
                fetchJSON('/api/shop/gift'), fetchJSON('/api/pearl/free'),
                fetchJSON('/api/welfare'), fetchJSON('/api/racks'),
                fetchJSON('/api/feast/state'), fetchJSON('/api/spool/status'),
-               fetchJSON('/api/meow/status'), fetchJSON('/api/cleanup')])
+               fetchJSON('/api/meow/status'), fetchJSON('/api/cleanup'),
+               fetchJSON('/api/guild/state')])
     .then(function(res){
       var cfgRes = res[0], flowerRes = res[1], stateRes = res[2], waterRes = res[3],
           shopRes = res[4], pearlFreeRes = res[5], welfareRes = res[6], racksRes = res[7],
           feastRes = res[8], spoolRes = res[9], meowRes = res[10],
-          cleanRes = res[11];
+          cleanRes = res[11], guildRes = res[12];
       CFG = cfgRes.config;
       CFG_MTIME = cfgRes.mtime || 0;
       SCHEMA = cfgRes.modules || [];
@@ -462,7 +503,9 @@ function init(){
       WATER = (waterRes && waterRes.water) || {};
       SHOP_GIFT = (shopRes && shopRes.gift) || {};
       PEARL_FREE = (pearlFreeRes && pearlFreeRes.free) || {};
+      PEARL_PLACES = (pearlFreeRes && pearlFreeRes.places) || {};
       PEARL_DRAW = (pearlFreeRes && pearlFreeRes.draw) || {};
+      GUILD = (guildRes && guildRes.ok) ? guildRes : {};
       WELFARE = (welfareRes && welfareRes.box) || {};
       RACKS = racksRes || {};
       FEAST = (feastRes && feastRes.state) || {};
@@ -475,27 +518,30 @@ function init(){
       renderModFilter();
       applyState(stateRes);
       connectLogs();
-      setInterval(pollState, 2000);
-      setInterval(pollWater, 5000);
-      setInterval(pollResidentBonus, 5000);
-      setInterval(pollResidentState, 5000);
-      setInterval(pollCustomerState, 5000);
-      setInterval(pollRaceState, 5000);
-      setInterval(pollGardenUsage, 5000);
-      setInterval(pollShopGift, 10000);
-      setInterval(pollWelfare, 10000);
-      setInterval(pollRacks, 10000);
-      setInterval(pollPearlFree, 10000);
-      setInterval(pollFeast, 5000);
-      setInterval(pollSpool, 5000);
-      setInterval(pollMeow, 5000);
-      setInterval(loadSpeedState, 5000);
-      setInterval(tickNextRound, 1000);
-      setInterval(updateResidentBonusDom, 1000);
-      setInterval(updateShopGiftDom, 1000);
-      setInterval(updateWelfareDom, 1000);
-      setInterval(updateRacksDom, 1000);
-      setInterval(updateRaceDom, 1000);
+      pollEvery(pollState, 2000);
+      pollEvery(pollWater, 5000);
+      pollEvery(pollResidentBonus, 5000);
+      pollEvery(pollResidentState, 5000);
+      pollEvery(pollCustomerState, 5000);
+      pollEvery(pollRaceState, 5000);
+      pollEvery(pollGardenUsage, 5000);
+      pollEvery(pollShopGift, 10000);
+      pollEvery(pollWelfare, 10000);
+      pollEvery(pollRacks, 10000);
+      pollEvery(pollPearlFree, 10000);
+      pollEvery(pollGuild, 10000);
+      pollEvery(pollFeast, 5000);
+      pollEvery(pollSpool, 30000);
+      pollEvery(pollMeow, 30000);
+      pollEvery(loadSpeedState, 5000);
+      pollEvery(tickNextRound, 1000);
+      pollEvery(updateResidentBonusDom, 1000);
+      pollEvery(updateShopGiftDom, 1000);
+      pollEvery(updateWelfareDom, 1000);
+      pollEvery(updateRacksDom, 1000);
+      pollEvery(updatePearlPlacesDom, 1000);
+      pollEvery(updateGuildDom, 1000);
+      pollEvery(updateRaceDom, 1000);
       pollResidentBonus();
       pollResidentState();
       pollCustomerState();
@@ -505,7 +551,6 @@ function init(){
       pollRacks();
       pollFeast();
       loadSpeedState();
-      setInterval(loadSpeedState, 30000);
     })
     .catch(function(e){
       toast('读取配置失败：' + e);
@@ -608,6 +653,12 @@ function statusText(m){
   }
   if (m.custom === 'meow'){
     return meowStatusText();
+  }
+  if (m.id === 'pearls'){
+    return pearlsStatusText();
+  }
+  if (m.custom === 'guild'){
+    return guildStatusText();
   }
   if (!isEnabled(m)) return '已关闭';
   if (!STATE.running) return '已启用 · 挂机未运行';
@@ -785,10 +836,11 @@ function cardHtml(m){
   var body = m.custom === 'quality' ? qualityHtml()
            : m.custom === 'water' ? waterHtml()
            : m.custom === 'shop' ? shopHtml()
-           : m.custom === 'pearls' ? paramsHtml(m) + pearlsActionHtml()
+           : m.custom === 'pearls' ? pearlPlacesHtml() + paramsHtml(m) + pearlsActionHtml()
            : m.custom === 'feast' ? paramsHtml(m) + feastHtml()
            : m.custom === 'spool' ? spoolHtml()
            : m.custom === 'meow' ? meowHtml()
+           : m.custom === 'guild' ? guildHtml() + paramsHtml(m)
            : m.custom === 'package' ? packageHtml()
            : m.custom === 'cleanup' ? cleanupHtml()
            : m.custom === 'welfare' ? welfareHtml()
@@ -1330,8 +1382,163 @@ function pollPearlFree(){
   fetchJSON('/api/pearl/free').then(function(j){
     if (!j || !j.ok) return;
     PEARL_FREE = j.free || {};
+    PEARL_PLACES = j.places || {};
     PEARL_DRAW = j.draw || {};
     updatePearlFreeDom();
+    updatePearlPlacesDom();
+  }).catch(function(){});
+}
+
+/* ---- 采集珍珠：每个采集位的雇佣状态 ---- */
+function pearlsStatusText(){
+  var ps = (PEARL_PLACES || {}).places || [];
+  if (!ps.length) return '等待挂机写入采集位状态';
+  var working = 0, empty = 0, locked = 0;
+  for (var i = 0; i < ps.length; i++){
+    if (ps[i].state === '劳动中') working++;
+    else if (ps[i].state === '空缺') empty++;
+    else locked++;
+  }
+  return '劳动中 ' + working + '/' + ps.length + ' 位 · 空缺 ' + empty + ' 位' +
+    (locked ? ' · 未解锁 ' + locked + ' 位' : '') +
+    ' · 可收 ' + Number((PEARL_PLACES || {}).can_recv || 0) + ' 珍珠';
+}
+
+function pearlWho(p){
+  if (!p.labor_uid) return '—';
+  return (p.name || ('uid' + p.labor_uid)) + (p.lvl ? ' Lv' + p.lvl : '');
+}
+
+function pearlPlaceSub(p, nowMs){
+  if (p.state === '空缺') return '空缺 · 可立即雇佣';
+  if (p.state === '未解锁') return '需贵族身份解锁';
+  var parts = [];
+  if (p.can_recv) parts.push('可收 ' + Number(p.can_recv) + ' 珍珠');
+  if (p.next_at){
+    parts.push('下次收获 ' + fmtHMS(Math.max(0, (p.next_at - nowMs) / 1000)));
+  }
+  if (p.labor_end_at){
+    parts.push('剩余雇佣 ' + fmtHMS(Math.max(0, (p.labor_end_at - nowMs) / 1000)));
+  }
+  return parts.join(' · ') || '劳动中';
+}
+
+function pearlRowMain(p){
+  return '位' + p.place_id + ' · ' + pearlWho(p);
+}
+
+function pearlPlacesHtml(){
+  var ps = (PEARL_PLACES || {}).places || [];
+  if (!ps.length){
+    return '<div class="card-body"><div class="pd-empty">等待挂机写入采集位状态</div></div>';
+  }
+  var head = '<div class="pd-row" style="display:flex;justify-content:space-between;gap:8px">' +
+    '<span><b>采集位</b></span><span style="font-size:10px;color:var(--text-faint)">' +
+    esc((PEARL_PLACES || {}).updated_at || '—') + '</span></div>';
+  var body = ps.map(function(p){
+    return '<div class="pd-row">' +
+      '<div class="pd-head"><b data-pd-main="' + p.place_id + '">' + esc(pearlRowMain(p)) + '</b>' +
+      '<span style="font-size:10px;color:' + (p.state === '劳动中' ? 'var(--accent)' : 'var(--text-faint)') + '">' +
+      esc(p.state || '—') + '</span></div>' +
+      '<div class="pd-sub" data-pd-sub="' + p.place_id + '">' + esc(pearlPlaceSub(p, Date.now())) + '</div>' +
+    '</div>';
+  }).join('');
+  return '<div class="card-body" style="padding-top:0;border-top:0">' +
+    '<div class="pd-table">' + head + body + '</div></div>';
+}
+
+function updatePearlPlacesDom(){
+  var ps = (PEARL_PLACES || {}).places || [];
+  if (!ps.length) return;
+  var now = Date.now();
+  for (var i = 0; i < ps.length; i++){
+    var p = ps[i];
+    var main = document.querySelector('[data-pd-main="' + p.place_id + '"]');
+    if (main) main.textContent = pearlRowMain(p);
+    var sub = document.querySelector('[data-pd-sub="' + p.place_id + '"]');
+    if (sub) sub.textContent = pearlPlaceSub(p, now);
+  }
+  var card = grid.querySelector('.card[data-id="pearls"]');
+  if (card){
+    var cs = card.querySelector('.card-status');
+    if (cs) cs.textContent = pearlsStatusText();
+  }
+}
+
+/* ---- 公会种植：每块地的等级与工作状态 ---- */
+function guildStatusText(){
+  var g = GUILD || {};
+  var lands = g.lands || [];
+  if (!lands.length){
+    if (g.updated_at && g.has_fml === false) return '未加入公会';
+    return '等待挂机写入公会地块状态';
+  }
+  var growing = 0, empty = 0;
+  for (var i = 0; i < lands.length; i++){
+    if (!lands[i].flwId) empty++;
+    else if (Number(lands[i].mature || 0) <= 0) growing++;
+  }
+  return lands.length + ' 块地 · 可收 ' + Number(g.mature || 0) + ' 朵 · 生长中 ' +
+    growing + ' 块 · 空地 ' + empty + ' 块';
+}
+
+function guildLandState(l, nowMs){
+  if (!l.flwId) return {cls: 'empty', text: '空地'};
+  var mature = Number(l.mature || 0);
+  var cap = Number(l.stock || 0);
+  var text = cap ? (mature + '/' + cap) : ('已产 ' + mature);
+  return {cls: mature > 0 ? 'ready' : '', text: text};
+}
+
+function guildHtml(){
+  var lands = (GUILD || {}).lands || [];
+  if (!lands.length){
+    var msg = (GUILD && GUILD.updated_at)
+      ? (GUILD.has_fml === false ? '未加入公会' : '公会数据暂未同步')
+      : '等待挂机写入公会地块状态';
+    return '<div class="card-body"><div class="pd-empty">' + esc(msg) + '</div></div>';
+  }
+  var now = Date.now();
+  var head = '<div class="gd-row head"><span>地块</span><span>等级</span><span>鲜花</span><span>产出/容量</span></div>';
+  var body = lands.map(function(l){
+    var st = guildLandState(l, now);
+    return '<div class="gd-row">' +
+      '<span>位' + l.id + '</span>' +
+      '<span>Lv' + Number(l.lvl || 0) + '</span>' +
+      '<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' +
+        esc(l.name || (l.flwId ? ('花 ' + l.flwId) : '—')) + '</span>' +
+      '<span class="gd-state ' + st.cls + '" data-gd-state="' + l.id + '">' + esc(st.text) + '</span>' +
+    '</div>';
+  }).join('');
+  return '<div class="card-body" style="padding-top:0;border-top:0">' +
+    '<div class="gd-table">' + head + body + '</div>' +
+    '<div class="lastline">更新于 ' + esc((GUILD || {}).updated_at || '—') + '</div></div>';
+}
+
+function updateGuildDom(){
+  var lands = (GUILD || {}).lands || [];
+  var now = Date.now();
+  for (var i = 0; i < lands.length; i++){
+    var l = lands[i];
+    var el = document.querySelector('[data-gd-state="' + l.id + '"]');
+    if (el){
+      var st = guildLandState(l, now);
+      el.textContent = st.text;
+      el.className = 'gd-state ' + st.cls;
+    }
+  }
+  var card = grid.querySelector('.card[data-id="guild"]');
+  if (card){
+    var cs = card.querySelector('.card-status');
+    if (cs) cs.textContent = guildStatusText();
+  }
+}
+
+function pollGuild(){
+  fetchJSON('/api/guild/state').then(function(j){
+    if (!j || !j.ok) return;
+    GUILD = j;
+    updateGuildDom();
   }).catch(function(){});
 }
 
@@ -2732,12 +2939,14 @@ async function exportFlowers(btn){
 }
 
 /* ================= 日志 ================= */
-var logs = [], MAX = 2000, paused = false, level = 'all', mod = 'all', kw = '';
+var logs = [], MAX = 1500, paused = false, level = 'all', mod = 'all', kw = '';
+var logHours = 24;          // 「运行日志」时间范围：最近 N 小时
 var logList = $('logList');
 
 function nowStr(){
   var d = new Date();
-  return fmt2(d.getHours())+':'+fmt2(d.getMinutes())+':'+fmt2(d.getSeconds());
+  return d.getFullYear()+'-'+fmt2(d.getMonth()+1)+'-'+fmt2(d.getDate())+' '+
+    fmt2(d.getHours())+':'+fmt2(d.getMinutes())+':'+fmt2(d.getSeconds());
 }
 
 function esc(s){
@@ -2749,7 +2958,7 @@ function esc(s){
 function addLog(item){
   logs.push(item);
   if (logs.length > MAX) logs.shift();
-  if (paused) return;
+  if (paused || document.hidden) return;   // 后台标签页不渲染，切回前台统一重绘
   if (!pass(item)) return;
   var div = document.createElement('div');
   div.className = 'log-line ' + (item.lv === 'warn' ? 'warn' : item.lv === 'err' ? 'err' : '');
@@ -2793,16 +3002,27 @@ function renderModFilter(){
   sel.onchange = function(e){ mod = e.target.value; rerenderLogs(); };
 }
 
+function loadRangeLogs(){
+  fetchJSON('/api/logs?hours=' + logHours + '&limit=' + MAX).then(function(j){
+    if (!j || !j.logs) return;
+    logs = j.logs;
+    rerenderLogs();
+  }).catch(function(){});
+}
+
+var logES = null;
 function connectLogs(){
   if (!window.EventSource){
     toast('当前浏览器不支持实时日志，请使用 Chrome');
     return;
   }
-  var es = new EventSource('/api/logs/stream');
+  if (logES){ try { logES.close(); } catch (e) {} logES = null; }
+  var es = logES = new EventSource('/api/logs/stream');
   es.addEventListener('reset', function(){
-    // 服务端重连时会补发最近 200 行，先清空避免重复
+    // 服务端重连时会先发 reset：清空后按所选时间范围重新拉取历史
     logs = [];
     logList.innerHTML = '';
+    loadRangeLogs();
   });
   es.addEventListener('log', function(e){
     try { addLog(JSON.parse(e.data)); } catch (err) {}
@@ -2819,6 +3039,10 @@ function connectLogs(){
   };
 }
 
+$('rangeFilter').onchange = function(e){
+  logHours = parseInt(e.target.value, 10) || 24;
+  loadRangeLogs();
+};
 $('levelFilter').onchange = function(e){ level = e.target.value; rerenderLogs(); };
 $('logSearch').oninput = function(e){ kw = e.target.value.trim(); rerenderLogs(); };
 $('pauseBtn').onclick = function(e){

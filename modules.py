@@ -222,6 +222,7 @@ MODULES = [
         "tag": "公会",
         "group": "guild",
         "priority": 25,
+        "custom": "guild",
         "params": [
             {"key": "interval", "label": "收获间隔(分钟)", "type": "number",
              "min": 10, "max": 1440, "default": 120},

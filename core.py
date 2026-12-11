@@ -5,13 +5,23 @@
 
 from __future__ import annotations
 
+import gc
+import json
 import os
+import re
+import shutil
 import subprocess
 import sys
+import threading
 import time
 import urllib.request
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
+
+try:
+    import resource
+except ImportError:          # Windows 兜底（本项目主要运行 macOS/Linux）
+    resource = None
 
 from playwright.sync_api import sync_playwright
 
@@ -22,6 +32,10 @@ CDP_TIMEOUT_MS = int(os.environ.get("GAME_BOT_CDP_TIMEOUT_MS", "20000"))
 DEBUG_PORT = 9222
 PAGE_KEYWORD = "xjskp"
 GAME_URL = "https://www.wanyiwan.top/game/xjskp"
+# 花园管家控制台：Chrome 重启后原标签页会丢失，连上浏览器后要显式补开。
+# 统一用 localhost（与桌面启动脚本一致）；127.0.0.1 视为同一站点，避免开成两个标签页
+CONSOLE_PORT = int(os.environ.get("GK_PORT", "8642"))
+CONSOLE_URL = f"http://localhost:{CONSOLE_PORT}"
 # Chrome 136+ 不再允许默认配置目录开启调试端口，必须用独立配置目录；
 # 这里沿用已经登录过游戏的目录，可用 GAME_BOT_PROFILE 覆盖
 PROFILE_DIR = Path(os.environ.get(
@@ -38,6 +52,28 @@ RQST_FAIL_TTL = 300.0         # 超过这么久没有新的无回包，旧计数
 _last_fail_at = [0.0]         # 最近一次「无回包」的时间
 _last_launch = [0.0]          # 上次尝试拉起 Chrome 的时间（节流）
 _last_enter_tap = [0.0]       # 上次点「开始游戏」的时间（全局节流，避免重复压入主场景）
+
+# ---- 健康监控 / 僵死检测 ----
+STALL_WARN = float(os.environ.get("GAME_BOT_STALL_WARN_SEC", 300))       # 主循环无推进告警
+MODULE_WARN = float(os.environ.get("GAME_BOT_MODULE_WARN_SEC", 180))     # 单模块执行超时告警
+MEM_ALERT_MB = float(os.environ.get("GAME_BOT_MEM_ALERT_MB", 2400))      # 合计内存告警阈值
+MEM_RESTART_MB = float(os.environ.get("GAME_BOT_MEM_RESTART_MB", 3000))  # 内存硬阈值：重启浏览器
+MEM_RESTART_HARD_MB = float(os.environ.get("GAME_BOT_MEM_RESTART_HARD_MB", 3600))  # 绝对上限
+# 只看 RSS 会在系统内存有富余时误重启；要求系统确实在换页（swap 已用超过该值）
+SWAP_RESTART_MB = float(os.environ.get("GAME_BOT_SWAP_RESTART_MB", 1500))
+# 只有程序自身 RSS 上涨才值得 GC（gc.collect 管不到 Chrome 的内存）
+PROC_GC_MB = float(os.environ.get("GAME_BOT_PROC_GC_MB", 300))
+CPU_ALERT = float(os.environ.get("GAME_BOT_CPU_ALERT", 90))              # CPU 告警阈值（按核归一）
+HEALTH_FILE = LOG_DIR / "health_state.json"
+
+_HEALTH = {
+    "module": "",              # 当前正在执行的模块
+    "module_since": 0.0,       # 当前模块开始时间
+    "module_last": {},         # 最近一次各模块耗时
+}
+_HEALTH_LOCK = threading.Lock()
+_RESTART_REQ = [0.0, ""]       # 健康监控请求主循环重启浏览器：[时间, 原因]
+
 
 
 class NetworkDown(RuntimeError):
@@ -321,14 +357,73 @@ def _caller_module() -> str:
     return "系统"
 
 
+LOG_RETENTION_DAYS = 7
+_LOG_TIME_RE = re.compile(r"^\[(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})\]")
+_LEGACY_TIME_RE = re.compile(r"^\[\d{2}:\d{2}:\d{2}\]")
+_last_log_clean = [0.0]
+
+
+def _trim_log_file(path: Path, cutoff: datetime) -> None:
+    """把单个日志文件中早于 cutoff 的行删掉（原地覆盖，兼容已打开的追加句柄）"""
+    if not path.exists():
+        return
+    tmp = path.with_name(path.name + ".trim")
+    current = None          # 多行日志（如 traceback）继承上一条带日期的日志时间
+    try:
+        with open(path, "r", encoding="utf-8", errors="ignore") as src, \
+                open(tmp, "w", encoding="utf-8") as dst:
+            for line in src:
+                m = _LOG_TIME_RE.match(line)
+                if m:
+                    try:
+                        current = datetime.strptime(m.group(1), "%Y-%m-%d %H:%M:%S")
+                    except ValueError:
+                        current = None
+                elif _LEGACY_TIME_RE.match(line):
+                    current = None      # 旧格式没有日期，视为过期历史
+                if current is None or current < cutoff:
+                    continue
+                dst.write(line)
+        # 原地写回：stdout.log 被 run.sh 以追加方式打开，替换 inode 会导致后续输出丢失
+        with open(tmp, "r", encoding="utf-8") as src, \
+                open(path, "w", encoding="utf-8") as dst:
+            shutil.copyfileobj(src, dst)
+    except OSError:
+        return
+    finally:
+        try:
+            tmp.unlink()
+        except OSError:
+            pass
+
+
+def cleanup_old_logs(force: bool = False) -> None:
+    """运行日志只保留最近 7 天，每 6 小时检查一次（force=True 立即执行）"""
+    now = time.time()
+    if not force and now - _last_log_clean[0] < 6 * 3600:
+        return
+    _last_log_clean[0] = now
+    cutoff = datetime.now() - timedelta(days=LOG_RETENTION_DAYS)
+    for name in ("game_auto.log", "stdout.log"):
+        _trim_log_file(LOG_DIR / name, cutoff)
+    # 清理轮转/归档文件
+    for p in LOG_DIR.glob("*.log.*"):
+        try:
+            if p.stat().st_mtime < now - LOG_RETENTION_DAYS * 86400:
+                p.unlink()
+        except OSError:
+            pass
+
+
 def log(msg: str, mod: str | None = None) -> None:
     """写一条运行日志。
 
-    格式：[HH:MM:SS] [模块名] 正文
+    格式：[YYYY-MM-DD HH:MM:SS] [模块名] 正文
     mod 为空时按调用方源文件自动归属；跨模块业务日志传 mod 显式指定。
     """
+    cleanup_old_logs()
     module = mod or _caller_module()
-    line = f"[{datetime.now():%H:%M:%S}] [{module}] {msg}"
+    line = f"[{datetime.now():%Y-%m-%d %H:%M:%S}] [{module}] {msg}"
     try:
         print(line, flush=True)
     except BrokenPipeError:  # 管道被 head 之类提前关闭
@@ -352,6 +447,44 @@ def cdp_ready(timeout: float = 1.0) -> bool:
         return False
 
 
+def console_ready(timeout: float = 1.5) -> bool:
+    """控制台服务（默认 127.0.0.1:8642）是否已在运行（探测用 IP，避免 localhost 解析到 ::1）"""
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{CONSOLE_PORT}/", timeout=timeout) as r:
+            return r.status == 200
+    except Exception:
+        return False
+
+
+def is_console_page(url: str) -> bool:
+    """控制台标签页判断：localhost / 127.0.0.1 是同一个站点，任一存在就不再重复开"""
+    url = url or ""
+    return any(url.startswith(f"http://{host}:{CONSOLE_PORT}")
+               for host in ("localhost", "127.0.0.1"))
+
+
+def ensure_console_tab(ctx) -> None:
+    """补开控制台标签页：Chrome 重启后原来的 localhost:8642 标签页不会保留。
+
+    只在控制台服务已启动时打开，避免留一个连不上的错误页；
+    新标签页默认会抢到前台，调用方随后把游戏页切回来。
+    """
+    try:
+        if any(is_console_page(p.url) for p in ctx.pages):
+            return
+        if not console_ready():
+            log(f"控制台未运行（{CONSOLE_URL}），先执行 ./run.sh web")
+            return
+        # 探测期间桌面脚本可能已经开过标签页，开之前再确认一次，避免重复
+        if any(is_console_page(p.url) for p in ctx.pages):
+            return
+        tab = ctx.new_page()
+        tab.goto(f"{CONSOLE_URL}/", wait_until="domcontentloaded", timeout=20000)
+        log(f"已打开控制台页面 {CONSOLE_URL}")
+    except Exception as e:
+        log(f"打开控制台页面失败：{e!r}")
+
+
 def connect():
     pw = sync_playwright().start()
     try:
@@ -363,6 +496,7 @@ def connect():
             page = ctx.new_page()
             page.goto(GAME_URL, wait_until="domcontentloaded", timeout=60000)
             pages = [page]
+        ensure_console_tab(ctx)
         try:
             # 会话恢复出来的标签页可能仍在后台，Chrome 会降频定时器/渲染，必须切到前台
             pages[0].bring_to_front()
@@ -407,7 +541,8 @@ def launch_chrome(wait: float = 20.0) -> bool:
              "--disk-cache-size=1073741824",
              # 不要 --restore-last-session：它会把上次留在配置目录里的标签页
              # （花园管家控制台 localhost:8642 等）一并恢复出来，重启几次就叠出多份；
-             # 游戏页由 connect()/restart_browser 显式打开，不需要还原现场
+             # 游戏页由 connect()/restart_browser 显式打开，控制台标签页由
+             # ensure_console_tab() 单独补开，不需要还原现场
              ],
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True,
         )
@@ -648,6 +783,31 @@ def recover(page) -> bool:
     return False
 
 
+def relogin(page) -> bool:
+    """顶号后的快速重登：复用当前 Chrome（登录态仍在），重新打开游戏页并回到主场景。
+
+    不做整页重载的反复尝试，也不杀浏览器；只有在快速重登失败时才由调用方回退
+    restart_browser。整个过程不触碰任何账号安全校验，也不改变服务端多设备互斥规则。
+    """
+    log("顶号恢复：复用当前 Chrome 重新打开游戏页…", mod="自愈")
+    _last_enter_tap[0] = 0.0
+    for attempt in (1, 2):
+        for wait_until in ("commit", "domcontentloaded"):
+            try:
+                page.goto(GAME_URL, wait_until=wait_until, timeout=20000)
+                break
+            except Exception as e:
+                log(f"快速重登 goto({wait_until}) 异常：{e!r}", mod="自愈")
+        if not wait_iframe(page, 90):
+            log(f"快速重登第 {attempt} 次未拿到 game-iframe", mod="自愈")
+            continue
+        if wait_home(page, 180):
+            log("顶号恢复：已重新登录并回到花园主场景", mod="自愈")
+            return True
+        log(f"快速重登第 {attempt} 次未回到主场景", mod="自愈")
+    return False
+
+
 def kill_chrome(wait: float = 10.0) -> None:
     """结束本程序专用 Chrome（按配置目录匹配，不碰用户日常浏览器）"""
     key = f"user-data-dir={PROFILE_DIR}"
@@ -729,12 +889,246 @@ def connect_with_retry(sess: Session, retry: float = 2.0):
     raise SystemExit(0)
 
 
+def beat() -> None:
+    """主循环/长任务主动上报心跳（避免长时间正常任务被误判断为卡死）"""
+    PROGRESS[0] = time.time()
+
+
+def enter_module(name: str) -> None:
+    """标记当前正在执行的模块，供看门线程判断是哪个模块卡住"""
+    with _HEALTH_LOCK:
+        _HEALTH["module"] = name
+        _HEALTH["module_since"] = time.time()
+
+
+def leave_module(name: str) -> None:
+    with _HEALTH_LOCK:
+        started = _HEALTH.get("module_since") or 0.0
+        if started:
+            _HEALTH["module_last"][name] = round(time.time() - started, 3)
+        if _HEALTH.get("module") == name:
+            _HEALTH["module"] = ""
+            _HEALTH["module_since"] = 0.0
+
+
+def run_module(name: str, fn, *args, **kwargs):
+    """在模块心跳包裹下执行函数；异常照常向上抛，由主循环统一自愈"""
+    enter_module(name)
+    try:
+        return fn(*args, **kwargs)
+    finally:
+        leave_module(name)
+
+
+def request_browser_restart(reason: str) -> None:
+    """健康监控向主循环请求一次浏览器重启（主线程才能安全操作 Playwright）"""
+    _RESTART_REQ[0] = time.time()
+    _RESTART_REQ[1] = reason
+
+
+def take_restart_request(max_age: float = 120.0):
+    """取出重启请求；超时的陈旧请求自动丢弃"""
+    if not _RESTART_REQ[0]:
+        return None
+    if time.time() - _RESTART_REQ[0] > max_age:
+        _RESTART_REQ[0] = 0.0
+        return None
+    reason = _RESTART_REQ[1] or "健康监控请求"
+    _RESTART_REQ[0] = 0.0
+    _RESTART_REQ[1] = ""
+    return reason
+
+
+def _cpu_seconds() -> float:
+    if not resource:
+        return 0.0
+    ru = resource.getrusage(resource.RUSAGE_SELF)
+    return float(ru.ru_utime + ru.ru_stime)
+
+
+def _rss_mb() -> float:
+    """当前进程常驻内存 MB（优先 ps，失败时退回 resource 峰值）"""
+    try:
+        out = subprocess.run(["ps", "-o", "rss=", "-p", str(os.getpid())],
+                             capture_output=True, text=True, timeout=3)
+        kb = float((out.stdout or "0").strip() or 0)
+        if kb > 0:
+            return kb / 1024.0
+    except Exception:
+        pass
+    if resource:
+        ru = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+        return ru / (1024.0 * 1024.0) if sys.platform == "darwin" else ru / 1024.0
+    return 0.0
+
+
+def _chrome_rss_mb() -> float:
+    """本程序专用 Chrome 全部进程的常驻内存合计 MB（按配置目录匹配，不统计日常浏览器）"""
+    key = f"user-data-dir={PROFILE_DIR}"
+    total_kb = 0.0
+    try:
+        out = subprocess.run(["ps", "-axo", "rss=,args="], capture_output=True,
+                             text=True, timeout=5)
+        for line in (out.stdout or "").splitlines():
+            parts = line.strip().split(None, 1)
+            if len(parts) != 2 or key not in parts[1]:
+                continue
+            try:
+                total_kb += float(parts[0])
+            except ValueError:
+                continue
+    except Exception:
+        return 0.0
+    return total_kb / 1024.0
+
+
+def _swap_used_mb():
+    """系统 swap 已用量 MB；取不到时返回 None（此时按有压力处理，保持旧行为）"""
+    try:
+        out = subprocess.run(["sysctl", "-n", "vm.swapusage"], capture_output=True,
+                             text=True, timeout=3)
+        m = re.search(r"used = ([0-9.]+)([MG])", out.stdout or "")
+        if not m:
+            return None
+        val = float(m.group(1))
+        return val * 1024.0 if m.group(2) == "G" else val
+    except Exception:
+        return None
+
+
+def _write_health(rss_mb: float, cpu_pct: float, swap_mb=None) -> None:
+    with _HEALTH_LOCK:
+        module = _HEALTH["module"]
+        module_elapsed = round(time.time() - _HEALTH["module_since"], 1) \
+            if _HEALTH["module_since"] else 0.0
+        module_last = dict(_HEALTH["module_last"])
+    data = {
+        "updated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        "round_age": round(time.time() - PROGRESS[0], 1),
+        "current_module": module,
+        "module_elapsed": module_elapsed,
+        "module_last": module_last,
+        "rss_mb": round(rss_mb, 1),
+        "swap_mb": round(swap_mb, 1) if swap_mb is not None else None,
+        "cpu_pct": round(cpu_pct, 1),
+        "rqst_fails": rqst_fails(),
+    }
+    try:
+        LOG_DIR.mkdir(exist_ok=True)
+        tmp = HEALTH_FILE.with_name(HEALTH_FILE.name + ".tmp")
+        tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2),
+                       encoding="utf-8")
+        os.replace(tmp, HEALTH_FILE)
+    except OSError:
+        pass
+
+
 def stall_watch() -> None:
-    """独立线程盯盘：长时间没完成一轮（请求挂死 / 系统休眠）就主动退出，交给 run.sh 重启"""
+    """健康监控线程入口：单次检测异常绝不让监控线程退出。"""
+    while True:
+        try:
+            _health_loop()
+        except Exception as e:
+            log(f"健康监控线程异常：{e!r}，5 秒后继续", mod="健康监控")
+            time.sleep(5)
+
+
+def _health_loop() -> None:
+    """独立线程盯盘（多维僵死检测）：
+
+    1. 主循环心跳超时：超过 STALL_WARN 告警，超过 STALL_LIMIT 主动退出等 run.sh 重启；
+    2. 模块心跳：当前模块执行超过 MODULE_WARN 时告警，便于定位卡死模块；
+    3. 资源指标：内存/CPU 异常告警；内存连续超线且系统确实在换页时才重启浏览器；
+    4. 定期写出 logs/health_state.json，供外部监控查看。
+    """
+    last_cpu_ts = time.time()
+    last_cpu_val = _cpu_seconds()
+    cpu_high = 0
+    mem_high = 0
+    last_mod_alert = 0.0
+    last_stall_alert = 0.0
+    last_mem_alert = 0.0
+    last_mem_restart = 0.0
+    last_gc = 0.0
+    last_cpu_alert = 0.0
+    last_health_write = 0.0
     while True:
         time.sleep(15)
-        idle = time.time() - PROGRESS[0]
+        now = time.time()
+        idle = now - PROGRESS[0]
+        with _HEALTH_LOCK:
+            module = _HEALTH["module"]
+            module_elapsed = now - _HEALTH["module_since"] if _HEALTH["module_since"] else 0.0
+
+        # 模块级卡住：先告警，不直接退出，给模块自身超时和主循环自愈留时间
+        if module and module_elapsed > MODULE_WARN and now - last_mod_alert > 300:
+            last_mod_alert = now
+            log(f"模块「{module}」已执行 {int(module_elapsed)} 秒仍未结束，疑似阻塞",
+                mod="健康监控")
+
+        # 主循环长时间无推进
+        if idle > STALL_WARN and now - last_stall_alert > 300:
+            last_stall_alert = now
+            cur = f"（当前模块：{module}，已 {int(module_elapsed)} 秒）" if module else ""
+            log(f"主循环已 {int(idle)} 秒没有推进{cur}，继续观察，达到 "
+                f"{int(STALL_LIMIT)} 秒将强制重启", mod="健康监控")
+
+        # 资源指标
+        proc_mb = _rss_mb()
+        chrome_mb = _chrome_rss_mb()
+        rss = proc_mb + chrome_mb
+        cpu_now = _cpu_seconds()
+        elapsed = max(0.1, now - last_cpu_ts)
+        cpu_pct = max(0.0, (cpu_now - last_cpu_val) / elapsed * 100.0 / (os.cpu_count() or 1))
+        last_cpu_ts, last_cpu_val = now, cpu_now
+
+        # 程序自身占内存才做 GC；Chrome 的占用只能靠重启浏览器释放
+        if proc_mb >= PROC_GC_MB and now - last_gc > 600:
+            last_gc = now
+            log(f"程序自身内存 {proc_mb:.0f}MB 超过 {PROC_GC_MB:.0f}MB，执行一次 GC",
+                mod="健康监控")
+            gc.collect()
+        if rss >= MEM_ALERT_MB and now - last_mem_alert > 1800:
+            last_mem_alert = now
+            log(f"内存占用 {rss:.0f}MB（程序 {proc_mb:.0f}MB + Chrome {chrome_mb:.0f}MB），"
+                f"超过告警阈值 {MEM_ALERT_MB:.0f}MB", mod="健康监控")
+
+        swap_mb = _swap_used_mb()
+        if rss >= MEM_RESTART_MB:
+            mem_high += 1
+        else:
+            mem_high = 0
+        # 系统内存有富余时（swap 未明显增长）不重启，避免白白中断游戏；
+        # 超过绝对上限则无条件重启，防止 Chrome 真的失控
+        swap_pressure = swap_mb is None or swap_mb >= SWAP_RESTART_MB
+        if ((mem_high >= 3 and swap_pressure) or rss >= MEM_RESTART_HARD_MB) \
+                and now - last_mem_restart > 1800:
+            last_mem_restart = now
+            mem_high = 0
+            swap_txt = f"，系统 swap {swap_mb:.0f}MB" if swap_mb is not None else ""
+            log(f"内存占用 {rss:.0f}MB（程序 {proc_mb:.0f}MB + Chrome {chrome_mb:.0f}MB{swap_txt}），"
+                f"超过重启阈值 {MEM_RESTART_MB:.0f}MB，请求重启浏览器释放内存", mod="健康监控")
+            request_browser_restart(f"内存占用 {rss:.0f}MB")
+
+        if cpu_pct >= CPU_ALERT:
+            cpu_high += 1
+        else:
+            cpu_high = 0
+        if cpu_high >= 4 and now - last_cpu_alert > 600:
+            last_cpu_alert = now
+            log(f"进程 CPU 持续 {cpu_high * 15} 秒超过 {CPU_ALERT:.0f}%，"
+                f"当前 {cpu_pct:.0f}%，请关注是否存在死循环", mod="健康监控")
+
+        if now - last_health_write >= 15:
+            last_health_write = now
+            _write_health(rss, cpu_pct, swap_mb)
+
+        # 硬僵死：进程已无法自行恢复，杀掉浏览器后退出，由 run.sh 拉起全新进程
         if idle > STALL_LIMIT:
-            log(f"已 {int(idle)} 秒没有完成一轮（请求挂死或系统休眠），主动退出等待重启",
-                mod="自愈")
+            log(f"已 {int(idle)} 秒没有完成一轮（请求挂死或系统休眠），"
+                "杀掉 Chrome 并退出等待重启", mod="健康监控")
+            try:
+                kill_chrome(wait=5)
+            except Exception:
+                pass
             os._exit(3)

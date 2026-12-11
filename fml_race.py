@@ -151,6 +151,8 @@ SUMMARY_LOG_SEC = 600.0
 _last_summary_at = 0.0
 # 页面勾选但程序尚未实现的类型，只提示一次
 _UNSUPPORTED_LOGGED = set()
+# 认领中的任务要求了自己没有的鲜花：每个任务只提示一次，避免每轮刷屏
+_UNOWNED_WARNED = set()
 # 认领失败的任务短暂冷却，避免某个不可认领的任务每轮都被排到第一、反复重试
 _TAKE_FAIL_AT: dict[int, float] = {}
 _TAKE_FAIL_TTL = 300.0
@@ -1021,6 +1023,17 @@ def do_race(page, args) -> int:
     if mine:
         _next_at = 0.0          # 不独占：下一轮（30 秒）继续刷新，等它完成/消失
         _set_imminent(0.0)      # 已有认领中的任务，不独占主循环
+        # 认领中的鲜花任务如果是自己还没有的品种（例如在游戏里手动接的任务），
+        # 明确提示用户确认，不要按缺省产量去猜着安排种植
+        for t in mine:
+            if t.get("type") != FLOWER_TASK_TYPE:
+                continue
+            fid = t.get("flowerId") or 0
+            key = (t.get("msId"), fid)
+            if fid and owned and fid not in owned and key not in _UNOWNED_WARNED:
+                _UNOWNED_WARNED.add(key)
+                core.log(f"  [公会竞赛] {_task_label(t)} 的鲜花 {fid} 还未拥有，"
+                         f"请再次确认该鲜花种植任务，本轮不安排种植")
         upgraded = 0
         made = 0
         for t in mine:

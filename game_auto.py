@@ -97,16 +97,39 @@ def reconnect(sess, args):
         return None
 
 
-def wait_next_round(page, seconds: float, check_every: float = 5.0) -> bool:
-    """轮询间隔等待；期间每 check_every 秒查一次断线提示，命中则提前返回 True"""
+def wait_next_round(page, seconds: float, check_every: float = 5.0) -> str:
+    """轮询间隔等待；期间每 check_every 秒查一次顶号/断线，命中则提前返回。
+
+    返回："kick" 顶号、"down" 断线、"" 等待结束。顶号检测间隔与断线一致（5 秒），
+    避免被踢后还要等完整一轮（30 秒）才发现。
+    """
     end = time.time() + seconds
     while not core.STOP and time.time() < end:
         core.sleep(min(check_every, max(0.0, end - time.time())))
         if core.STOP:
-            return False
+            return ""
+        if do_close_kick(page):
+            return "kick"
         if core.network_down(page):
-            return True
-    return False
+            return "down"
+    return ""
+
+
+def recover_kick(sess, page, args):
+    """顶号恢复：优先复用 Chrome 快速重登，失败再回退到完整重启。
+
+    返回 (page, synced)；synced 表示是否需要重新做启动数据同步。
+    """
+    t0 = time.time()
+    if args.dry_run:
+        return page, False
+    new_page = page
+    if not core.relogin(new_page):
+        core.log("快速重登失败，回退为完整重启 Chrome", mod="自愈")
+        new_page = core.restart_browser(sess) or new_page
+    core.note_rqst(True)
+    core.log(f"顶号恢复完成，耗时 {time.time() - t0:.1f}s", mod="自愈")
+    return new_page, True
 
 
 # 平台下载游戏包 + 游戏预加载都可能比较慢：iframe 缺失先等 2.5 分钟再判定卡住，
@@ -395,6 +418,34 @@ def main() -> int:
                         core.sleep(15)
                     continue
                 iframe_missing_since = 0.0
+                # 健康监控（内存/CPU）请求重启浏览器：主线程执行，避免监控线程碰 Playwright
+                health_req = core.take_restart_request()
+                if health_req:
+                    core.log(f"健康监控请求重启浏览器：{health_req}", mod="自愈")
+                    new_page = core.restart_browser(sess)
+                    if new_page:
+                        page = new_page
+                    fails = miss = 0
+                    boot_phase, boot_since, boot_reloads = "", 0.0, 0
+                    away_since = 0.0
+                    core.note_rqst(True)
+                    if args.dry_run or args.once:
+                        break
+                    continue
+                # 顶号优先：被踢时嵌套页会先弹出“你的账号在其他设备登录！”，
+                # 越早发现越能缩短掉线时间；后续模块执行期间由 wait_next_round 每 5 秒复查
+                if do_close_kick(page):
+                    core.log("检测到顶号提示，开始快速重登（复用当前 Chrome）", mod="自愈")
+                    if args.dry_run:
+                        break
+                    page, resynced = recover_kick(sess, page, args)
+                    if resynced:
+                        startup_synced = False
+                    fails = miss = 0
+                    iframe_missing_since = 0.0
+                    boot_phase, boot_since, boot_reloads = "", 0.0, 0
+                    away_since = 0.0
+                    continue
                 # 加载阶段判定：阶段推进（等 cc → 预加载 → 开始游戏 → 主场景）就重置计时。
                 # 顶号后实测会卡在预加载画面 20+ 分钟（进度不动、也没报错），
                 # 只靠「离开主场景 20 分钟」重启浏览器太晚，先把页面重载一次。
@@ -469,17 +520,16 @@ def main() -> int:
                     except Exception as e:
                         core.log(f"手动收桶失败：{e!r}", mod="我的水滴")
                 if do_close_kick(page):      # 顶号：会话已被挤掉，重载/回主场景都救不回来
-                    core.log("检测到顶号提示，直接重启浏览器（不做页面恢复）", mod="自愈")
+                    core.log("检测到顶号提示，开始快速重登（复用当前 Chrome）", mod="自愈")
                     if args.dry_run:
                         break
-                    new_page = core.restart_browser(sess)
-                    if new_page:
-                        page = new_page
+                    page, resynced = recover_kick(sess, page, args)
+                    if resynced:
+                        startup_synced = False
                     fails = miss = 0
                     iframe_missing_since = 0.0
                     boot_phase, boot_since, boot_reloads = "", 0.0, 0
                     away_since = 0.0
-                    core.note_rqst(True)
                     continue
                 # 零点后重启一次 Chrome，释放内存与磁盘占用（每天一次）
                 today = time.strftime("%Y-%m-%d")
@@ -507,17 +557,19 @@ def main() -> int:
                     if args.ads_wish:
                         do_close_wish(page)          # 每日祈愿：点祈愿 + 关闭
                 # 竞赛任务优先级最高：先认领，再跑其他功能
-                race_acted = fml_race.do_race(page, args) if args.race else 0
+                race_acted = core.run_module("公会竞赛", fml_race.do_race, page, args) \
+                    if args.race else 0
                 if args.race and fml_race.is_imminent():
                     # 最早任务 2 分钟内开出：其它功能暂停，但成熟鲜花仍允许收获
                     acted = race_acted
                     if args.garden and not args.dry_run:
-                        acted += garden.harvest_only(page, args)
+                        acted += core.run_module("鲜花种植", garden.harvest_only, page, args)
                     attempts = touched = 0
                     in_scene = True
                 else:
                     # 公会收获放在前面：此时通常没有其它弹窗抢占点击
-                    guild_acted = guild.do_guild(page, args) if args.guild else 0
+                    guild_acted = core.run_module("公会种植", guild.do_guild, page, args) \
+                        if args.guild else 0
                     if args.garden:
                         # 控制台「立即成熟」：本轮先用加速卡催熟，再走正常种植/收获流程
                         ripen_mode = garden.take_ripen_request() if not args.dry_run else None
@@ -533,7 +585,8 @@ def main() -> int:
                                 garden.speedup_flower(page, speed_fid)
                             except Exception as e:
                                 core.log(f"单独加速失败：{e!r}", mod="鲜花种植")
-                        acted, attempts, touched, in_scene = garden.run(page, args)
+                        acted, attempts, touched, in_scene = core.run_module(
+                            "鲜花种植", garden.run, page, args)
                     else:
                         acted, attempts, touched, in_scene = 0, 0, 0, True
                     acted += race_acted + guild_acted
@@ -560,9 +613,9 @@ def main() -> int:
                             except Exception as e:
                                 core.log(f"鲜花统计实时同步失败：{e!r}", mod="我的鲜花")
                         if args.orders:
-                            acted += customer_orders.do_orders(page, args)
+                            acted += core.run_module("顾客订单", customer_orders.do_orders, page, args)
                         if args.racks:
-                            acted += flower_shop.do_racks(page, args)
+                            acted += core.run_module("花架售卖", flower_shop.do_racks, page, args)
                         # 每轮刷新花架售卖状态（台位、花艺、剩余时间），供控制台展示
                         if not args.dry_run:
                             try:
@@ -570,11 +623,11 @@ def main() -> int:
                             except Exception:
                                 pass
                         if args.pearls:
-                            acted += pearl.do_pearls(page, args)
+                            acted += core.run_module("采集珍珠", pearl.do_pearls, page, args)
                         if args.residents:
-                            acted += resident_orders.do_orders(page, args)
+                            acted += core.run_module("居民订单", resident_orders.do_orders, page, args)
                         if args.team:
-                            acted += team_orders.do_team(page, args)
+                            acted += core.run_module("居民团体单", team_orders.do_team, page, args)
                         # 控制台「免费元宝礼包」：本轮末看广告领取，避免广告弹窗干扰其它模块
                         if not args.dry_run and shop.take_request():
                             try:
@@ -644,7 +697,8 @@ def main() -> int:
                         # 巧手烹糕：控制台点「开始制作」后进活动打小游戏，完成后回主界面
                         if not args.dry_run and args.feast:
                             try:
-                                acted += feast.poll(page, args.feast_times, args.feast_reserve)
+                                acted += core.run_module("巧手烹糕", feast.poll, page,
+                                                         args.feast_times, args.feast_reserve)
                             except Exception as e:
                                 core.log(f"巧手烹糕失败：{e!r}", mod="巧手烹糕")
                 if acted:
@@ -779,8 +833,21 @@ def main() -> int:
             # 其它页签调整轮询时间不会影响收获时机与数量（只有回到主场景时才提前唤醒）。
             if args.garden and in_scene:
                 wait = garden.harvest_wait_cap(wait)
-            # 轮询间隔里也定时查断线，命中就提前结束等待、马上重连
-            if wait_next_round(page, wait):
+            # 轮询间隔里也定时查顶号/断线，命中就提前结束等待、马上恢复
+            sig = wait_next_round(page, wait)
+            if sig == "kick":
+                core.log("等待期间检测到顶号提示，立即快速重登", mod="自愈")
+                if args.dry_run:
+                    break
+                page, resynced = recover_kick(sess, page, args)
+                if resynced:
+                    startup_synced = False
+                fails = miss = 0
+                iframe_missing_since = 0.0
+                boot_phase, boot_since, boot_reloads = "", 0.0, 0
+                away_since = 0.0
+                continue
+            if sig == "down":
                 core.log("检测到游戏断线提示（网络已断开连接），立即重连", mod="自愈")
                 miss = 0
                 core.note_rqst(True)

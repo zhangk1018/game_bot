@@ -1756,6 +1756,10 @@ def run(page, args) -> tuple[int, int, int, bool]:
             covered = []          # 地里剩余产量已经够、不需要补种的竞赛花
             todo = []             # 需要补种的竞赛花：(fid, need, existing, output, per, left_need)
             for fid, need in demand.items():
+                if fid not in meta:
+                    # 任务要求的鲜花自己还没有：不能按缺省 12 朵/块瞎估算，
+                    # 也不安排空地；由公会竞赛模块提示「还未拥有该种鲜花，请再次确认该鲜花种植任务」
+                    continue
                 per = per_plot_harvest(fid, meta)
                 # 一块一块地算地里还能产出多少：剩余收获次数 × 每茬朵数。
                 # 已经收过几茬的地只能按剩余次数算（例如 freq=4、cropGets=3、已收 3 茬 →

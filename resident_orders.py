@@ -844,6 +844,30 @@ def _day_paused(args, data: dict) -> bool:
     return True
 
 
+def reached_limit_kinds(args, counts: dict | None = None) -> list[str]:
+    """按最近完成数快照，返回已启用且已达到每日上限的居民单类型。
+
+    普通居民单没有游戏内每日上限，只能受页面「订单上限」约束，因此不参与判断。
+    """
+    data = counts if counts is not None else last_counts()
+    c = data.get("counts") or {}
+    lim = data.get("limits") or {}
+    enabled = list(_enabled_types(args))
+    # 团体单不在 _KIND_LABEL 中，需要单独补上
+    if "team" in (getattr(args, "resident_types", None) or []):
+        enabled.append("team")
+    out = []
+    for key in enabled:
+        if key == "normal":
+            continue
+        limit = int(lim.get(key) or 0)
+        if key == "team" and limit <= 0:
+            limit = TEAM_DAILY_MAX
+        if limit > 0 and int(c.get(key) or 0) >= limit:
+            out.append(key)
+    return out
+
+
 def resident_wait(page, timeout: float = 6.0) -> dict:
     end = time.time() + timeout
     st = {}

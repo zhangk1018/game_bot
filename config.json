@@ -13,17 +13,17 @@
     "garden": {
       "enabled": true,
       "mode": "stock",
-      "plant_under": 2850,
+      "plant_under": 3250,
       "layout": [
         {
-          "quality": "凡品",
-          "name": "浅橘如意菊",
-          "plots": 40
+          "quality": "仙品",
+          "name": "花阶聆音",
+          "plots": 64
         },
         {
-          "quality": "凡品",
-          "name": "粉桃花",
-          "plots": 8
+          "quality": "",
+          "name": "",
+          "plots": 0
         },
         {
           "quality": "",
@@ -97,7 +97,7 @@
       "interval": 120
     },
     "race": {
-      "enabled": false,
+      "enabled": true,
       "score_min": 21,
       "window": "周二 09:00 – 周日 21:00",
       "types": [

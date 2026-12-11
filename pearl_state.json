@@ -1,0 +1,65 @@
+{
+  "source": "世界",
+  "hire_cap": 3,
+  "hire_item": 449,
+  "can_recv": 3247,
+  "places": [
+    {
+      "place_id": 1,
+      "state": "劳动中",
+      "labor_uid": 13515201100462,
+      "name": "s462.马子媛",
+      "lvl": 15,
+      "labor_end_at": 1796996124260,
+      "labor_left": 2277,
+      "next_at": 1796993965259,
+      "can_recv": 1042,
+      "remain": 78,
+      "total": 240,
+      "make_num": 6
+    },
+    {
+      "place_id": 2,
+      "state": "劳动中",
+      "labor_uid": 32824761100661,
+      "name": "s661.雾屿花",
+      "lvl": 55,
+      "labor_end_at": 1796996125424,
+      "labor_left": 2278,
+      "next_at": 1796993966259,
+      "can_recv": 1135,
+      "remain": 65,
+      "total": 200,
+      "make_num": 5
+    },
+    {
+      "place_id": 3,
+      "state": "劳动中",
+      "labor_uid": 14914727100492,
+      "name": "花艺师",
+      "lvl": 5,
+      "labor_end_at": 1796996191844,
+      "labor_left": 2344,
+      "next_at": 1796993852259,
+      "can_recv": 1070,
+      "remain": 98,
+      "total": 280,
+      "make_num": 7
+    },
+    {
+      "place_id": 4,
+      "state": "未解锁",
+      "labor_uid": 0,
+      "name": "",
+      "lvl": 0,
+      "labor_end_at": 0,
+      "labor_left": 0,
+      "next_at": 0,
+      "can_recv": 0,
+      "remain": 0,
+      "total": 0,
+      "make_num": 0
+    }
+  ],
+  "updated_at": "2026-12-11 20:57:26"
+}

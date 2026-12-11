@@ -1,25 +1,22 @@
 {
-  "updated_at": "2026-12-08 07:20:00",
-  "water": 48,
+  "updated_at": "2026-12-11 20:57:24",
+  "water": 27,
   "cap": 65,
   "dry": 0,
   "buckets": 8,
   "bucket_max": 8,
-  "bucket_today": 7,
+  "bucket_today": 52,
   "bucket_day_cap": 60,
   "bucket_next_cd": 30,
   "store": 0,
   "store_max": 20,
   "adv_list": [
-    2,
-    7,
-    15,
-    31,
-    43,
-    48
+    19,
+    27,
+    30
   ],
   "ad_open": false,
-  "share_cnt": 2,
+  "share_cnt": 3,
   "ad_limit": 6,
   "free_periods": [
     [
@@ -32,8 +29,8 @@
     ]
   ],
   "free_claimed": [
-    false,
-    false
+    true,
+    true
   ],
   "free_active": -1,
   "free_reward": 30,

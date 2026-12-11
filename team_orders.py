@@ -17,8 +17,8 @@ from __future__ import annotations
 import time
 
 import core
-from resident_orders import (TEAM_DAILY_MAX, note_total_limit, total_limit,
-                             total_limit_reached)
+from resident_orders import (TEAM_DAILY_MAX, note_total_limit, reached_limit_kinds,
+                             total_limit, total_limit_reached)
 
 # 团体单控制器状态 + 相关弹窗是否打开
 TEAM_STATE_JS = """
@@ -485,12 +485,18 @@ def do_team(page, args) -> int:
         return 1
 
     if int(st.get("activeCnt") or 0) >= TEAM_DAILY_MAX:
-        # 团体单已做满每日 2 单：不再提示「等待服务器邀请」，改为居民单整体上限提示
+        # 团体单已做满每日 2 单：按实际完成数判断其它居民单是否也达上限，避免误报
         global _ALL_LIMIT_LOGGED_DAY
         day = time.strftime("%Y-%m-%d")
         if _ALL_LIMIT_LOGGED_DAY != day:
             _ALL_LIMIT_LOGGED_DAY = day
-            core.log("居民单：绸缎单、建材单和团体单今日次数均已达上限，暂停至次日 00:00")
+            reached = set(reached_limit_kinds(args))
+            if {"satin", "decorate"} <= reached:
+                core.log("居民单：绸缎单、建材单和团体单今日次数均已达上限，"
+                         "暂停这三类至次日 00:00")
+            else:
+                core.log(f"团体单：今日已完成 {TEAM_DAILY_MAX} 单，达上限，"
+                         "暂停团体单至次日 00:00")
     elif not _IDLE_LOGGED:
         _IDLE_LOGGED = True
         core.log("团体单：当前没有可接订单，等待服务器邀请")

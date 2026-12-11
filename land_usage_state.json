@@ -1,33 +1,51 @@
 {
-  "updated_at": "2026-12-08 07:20:23",
+  "updated_at": "2026-12-11 20:57:24",
   "total": 64,
   "rows": [
     {
-      "flowerId": 23018,
-      "name": "粉绣球",
-      "growSec": 680,
-      "growTime": "11:20",
-      "plots": 4,
-      "remainingSec": 418,
+      "flowerId": 23126,
+      "name": "粉鹤芋",
+      "growSec": 1925,
+      "growTime": "32:05",
+      "plots": 24,
+      "remainingSec": 344,
       "leftCnt": 3
     },
     {
-      "flowerId": 23019,
-      "name": "小苍兰",
-      "growSec": 720,
-      "growTime": "12:00",
-      "plots": 4,
-      "remainingSec": 599,
-      "leftCnt": 3
-    },
-    {
-      "flowerId": 23735,
-      "name": "琵琶弦韵",
-      "growSec": 2200,
-      "growTime": "36:40",
-      "plots": 56,
-      "remainingSec": 761,
+      "flowerId": 23232,
+      "name": "蓝色满天星",
+      "growSec": 1800,
+      "growTime": "30:00",
+      "plots": 16,
+      "remainingSec": 1088,
       "leftCnt": 2
+    },
+    {
+      "flowerId": 23125,
+      "name": "幽蓝绿绒蒿",
+      "growSec": 1800,
+      "growTime": "30:00",
+      "plots": 4,
+      "remainingSec": 1695,
+      "leftCnt": 3
+    },
+    {
+      "flowerId": 23090,
+      "name": "黑蕊白银莲",
+      "growSec": 2000,
+      "growTime": "33:20",
+      "plots": 16,
+      "remainingSec": 1769,
+      "leftCnt": 3
+    },
+    {
+      "flowerId": 23129,
+      "name": "金橙海葵",
+      "growSec": 2000,
+      "growTime": "33:20",
+      "plots": 4,
+      "remainingSec": 1895,
+      "leftCnt": 3
     }
   ]
 }

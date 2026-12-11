@@ -316,9 +316,12 @@ def do_close_ads(page, args) -> int:
 
 
 def do_close_kick(page) -> int:
-    """检测「账号已在其他设备登录」提示框：点「确定」，并返回 1 让主循环重启浏览器"""
+    """检测「账号已在其他设备登录」提示框：点「确定」，并返回 1 让主循环快速重登"""
     global _kick_active
-    res = page.evaluate(KICK_DLG_JS)
+    try:
+        res = page.evaluate(KICK_DLG_JS)
+    except Exception:
+        return 0
     if not res.get("ok"):
         return 0
     if not res.get("hit"):

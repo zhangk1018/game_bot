@@ -29,6 +29,7 @@ import core
 ROOT = Path(__file__).resolve().parent
 FREE_REQUEST_FILE = ROOT / "pearl_free.request"
 FREE_STATE_FILE = ROOT / "pearl_free_state.json"
+PLACES_STATE_FILE = ROOT / "pearl_state.json"   # 各采集位雇佣状态（控制台展示）
 DRAW_STATE_FILE = ROOT / "pearl_draw_state.json"
 DRAW_REQUEST_FILE = ROOT / "pearl_draw.request"
 DRAW_LOG_FILE = ROOT / "pearl_draw_calls.jsonl"   # 每次抽奖接口的请求与完整回包
@@ -49,19 +50,40 @@ PEARL_STATE_JS = """
   let noble = false;
   try { noble = !!(W.UT && W.UT.isNoble && W.UT.isNoble()); } catch (e) {}
   const places = Object.keys(m.mbMap).map(k => {
-    const d = (m.mbMap[k] && m.mbMap[k].d) || {};
+    const mb = m.mbMap[k] || {};
+    const d = mb.d || {};
     const placeId = d.placeId || Number(k);
     let end = 0;
     try { end = d.laborEndTime ? new Date(d.laborEndTime).getTime() : 0; } catch (e) {}
+    let next = 0;
+    try { next = mb.nextCollectEndTime ? new Date(mb.nextCollectEndTime).getTime() : 0; } catch (e) {}
     let cardUnlock = 0;
     try { const c = mo.D.get('c_pearl', placeId); cardUnlock = (c && c.mCardUnlock) || 0; } catch (e) {}
+    // 雇佣人在 opptMgr 里可能有缓存，直接取昵称/等级用于控制台展示
+    let name = '', lvl = 0;
+    if (d.laborUid) {
+      try {
+        const o = W.G.opptMgr.getMb(d.laborUid);
+        if (o && o.d) { name = o.d.name || ''; lvl = o.d.lvl || 0; }
+      } catch (e) {}
+    }
+    let canRecv = 0, remain = 0, total = 0;
+    try { canRecv = Number(mb.canRecvNum) || 0; } catch (e) {}
+    try { remain = Number(mb.remainRecvNum) || 0; } catch (e) {}
+    try { total = Number(mb.totalRecv) || 0; } catch (e) {}
     return {
       placeId,
       laborUid: d.laborUid || 0,
+      laborName: name,
+      laborLvl: lvl,
       laborEndTime: end,
+      nextAt: next,
       empty: !end || end <= now,            // 与 _getCellState 一致：无到期时间或已过期 = 空缺
       locked: !!cardUnlock && !noble,       // c_pearl.mCardUnlock 需要贵族身份
-      makeNum: d.everyMakeNum || 0
+      makeNum: d.everyMakeNum || 0,
+      canRecv,
+      remain,
+      total
     };
   }).sort((a, b) => a.placeId - b.placeId);
   let hireItemCnt = 0;
@@ -200,6 +222,7 @@ def do_pearls(page, args) -> int:
     source_idx = 0 if source == "friend" else 1
     source_label = "好友" if source_idx == 0 else "世界"
     hire_cap = max(1, int(getattr(args, "pearl_max_hire", 3) or 3))
+    write_places_state(st, source_label, hire_cap)
 
     def brief(ps):
         return "，".join(
@@ -344,6 +367,47 @@ def _write_state(data: dict) -> None:
         os.replace(tmp, FREE_STATE_FILE)
     except OSError as e:
         core.log(f"免费珍珠：写状态失败：{e}")
+
+
+def write_places_state(st: dict, source_label: str, hire_cap: int) -> None:
+    """把各采集位的雇佣状态写入 pearl_state.json，供控制台经营页签展示"""
+    now = time.time()
+    places = []
+    for p in st.get("places") or []:
+        if p.get("locked"):
+            state = "未解锁"
+        elif p.get("empty"):
+            state = "空缺"
+        else:
+            state = "劳动中"
+        places.append({
+            "place_id": p.get("placeId"),
+            "state": state,
+            "labor_uid": p.get("laborUid") or 0,
+            "name": p.get("laborName") or "",
+            "lvl": p.get("laborLvl") or 0,
+            "labor_end_at": p.get("laborEndTime") or 0,
+            "labor_left": max(0, int(((p.get("laborEndTime") or 0) / 1000) - now)),
+            "next_at": p.get("nextAt") or 0,
+            "can_recv": p.get("canRecv") or 0,
+            "remain": p.get("remain") or 0,
+            "total": p.get("total") or 0,
+            "make_num": p.get("makeNum") or 0,
+        })
+    data = {
+        "source": source_label,
+        "hire_cap": hire_cap,
+        "hire_item": st.get("hireItemCnt") or 0,
+        "can_recv": st.get("canRecvNum") or 0,
+        "places": places,
+        "updated_at": time.strftime("%Y-%m-%d %H:%M:%S"),
+    }
+    try:
+        tmp = PLACES_STATE_FILE.with_name(PLACES_STATE_FILE.name + ".tmp")
+        tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+        os.replace(tmp, PLACES_STATE_FILE)
+    except OSError as e:
+        core.log(f"珍珠采集：写采集位状态失败：{e}")
 
 
 def take_request() -> bool:

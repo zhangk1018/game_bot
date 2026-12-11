@@ -187,6 +187,7 @@ start() {
     if is_running; then
         if [ -z "$FEAT_OPTS" ] && [ -z "$CFG_OPTS" ]; then
             echo "已在运行，PID=$(cat "$PIDFILE")"
+            web_start || true
             return 0
         fi
         # 带了功能/参数或配置文件就是明确想换配置，直接按新参数重启，避免旧参数继续生效
@@ -212,6 +213,8 @@ start() {
         fi
     fi
     rm -f "$PIDFILE"
+    # 先拉起控制台再启动挂机：挂机连上 Chrome 时控制台已就绪，才会自动补开标签页
+    web_start || true
     # 外层 while 做崩溃自动重启。这里生成守护脚本，再用 python 双 fork + setsid
     # 放进独立会话，彻底和终端脱钩（macOS 没有 setsid 命令）。
     # 不再套 nohup：新会话本就不受 SIGHUP 影响，从无 tty 的环境（Web 控制台）调用时
