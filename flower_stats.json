@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-11 20:55:41",
+  "updated_at": "2026-12-11 21:48:26",
   "perPlotHarvestRule": {
     "11-15": 12,
     "16": 16,
@@ -39,7 +39,7 @@
         "growSec": 37,
         "growTime": "00:37",
         "perPlotHarvest": 20,
-        "stock": 7002,
+        "stock": 6999,
         "addPlots": 0
       },
       {
@@ -59,7 +59,7 @@
         "growSec": 110,
         "growTime": "01:50",
         "perPlotHarvest": 20,
-        "stock": 3321,
+        "stock": 3318,
         "addPlots": 0
       },
       {
@@ -79,7 +79,7 @@
         "growSec": 180,
         "growTime": "03:00",
         "perPlotHarvest": 16,
-        "stock": 3300,
+        "stock": 3297,
         "addPlots": 0
       },
       {
@@ -99,7 +99,7 @@
         "growSec": 260,
         "growTime": "04:20",
         "perPlotHarvest": 16,
-        "stock": 3319,
+        "stock": 3316,
         "addPlots": 0
       },
       {
@@ -119,7 +119,7 @@
         "growSec": 333,
         "growTime": "05:33",
         "perPlotHarvest": 16,
-        "stock": 3277,
+        "stock": 3274,
         "addPlots": 0
       },
       {
@@ -139,7 +139,7 @@
         "growSec": 400,
         "growTime": "06:40",
         "perPlotHarvest": 12,
-        "stock": 3290,
+        "stock": 3287,
         "addPlots": 0
       },
       {
@@ -149,7 +149,7 @@
         "growSec": 440,
         "growTime": "07:20",
         "perPlotHarvest": 12,
-        "stock": 3276,
+        "stock": 3273,
         "addPlots": 0
       },
       {
@@ -169,7 +169,7 @@
         "growSec": 520,
         "growTime": "08:40",
         "perPlotHarvest": 16,
-        "stock": 3270,
+        "stock": 3262,
         "addPlots": 0
       },
       {
@@ -179,7 +179,7 @@
         "growSec": 560,
         "growTime": "09:20",
         "perPlotHarvest": 12,
-        "stock": 3311,
+        "stock": 3308,
         "addPlots": 0
       },
       {
@@ -199,7 +199,7 @@
         "growSec": 640,
         "growTime": "10:40",
         "perPlotHarvest": 12,
-        "stock": 3287,
+        "stock": 3281,
         "addPlots": 0
       },
       {
@@ -229,7 +229,7 @@
         "growSec": 760,
         "growTime": "12:40",
         "perPlotHarvest": 12,
-        "stock": 3288,
+        "stock": 3285,
         "addPlots": 0
       },
       {
@@ -239,7 +239,7 @@
         "growSec": 800,
         "growTime": "13:20",
         "perPlotHarvest": 12,
-        "stock": 3265,
+        "stock": 3262,
         "addPlots": 0
       },
       {
@@ -249,7 +249,7 @@
         "growSec": 840,
         "growTime": "14:00",
         "perPlotHarvest": 12,
-        "stock": 3278,
+        "stock": 3273,
         "addPlots": 0
       },
       {
@@ -289,7 +289,7 @@
         "growSec": 1000,
         "growTime": "16:40",
         "perPlotHarvest": 12,
-        "stock": 3273,
+        "stock": 3271,
         "addPlots": 0
       },
       {
@@ -319,7 +319,7 @@
         "growSec": 1120,
         "growTime": "18:40",
         "perPlotHarvest": 12,
-        "stock": 3263,
+        "stock": 3261,
         "addPlots": 0
       },
       {
@@ -359,7 +359,7 @@
         "growSec": 1280,
         "growTime": "21:20",
         "perPlotHarvest": 12,
-        "stock": 3254,
+        "stock": 3252,
         "addPlots": 0
       },
       {
@@ -369,7 +369,7 @@
         "growSec": 1320,
         "growTime": "22:00",
         "perPlotHarvest": 12,
-        "stock": 3264,
+        "stock": 3260,
         "addPlots": 0
       },
       {
@@ -399,7 +399,7 @@
         "growSec": 1440,
         "growTime": "24:00",
         "perPlotHarvest": 12,
-        "stock": 3251,
+        "stock": 3256,
         "addPlots": 0
       },
       {
@@ -409,7 +409,7 @@
         "growSec": 1480,
         "growTime": "24:40",
         "perPlotHarvest": 12,
-        "stock": 3288,
+        "stock": 3283,
         "addPlots": 0
       },
       {
@@ -419,7 +419,7 @@
         "growSec": 1520,
         "growTime": "25:20",
         "perPlotHarvest": 12,
-        "stock": 3259,
+        "stock": 3257,
         "addPlots": 0
       },
       {
@@ -429,7 +429,7 @@
         "growSec": 1560,
         "growTime": "26:00",
         "perPlotHarvest": 12,
-        "stock": 3289,
+        "stock": 3287,
         "addPlots": 0
       },
       {
@@ -521,7 +521,7 @@
         "growSec": 1160,
         "growTime": "19:20",
         "perPlotHarvest": 12,
-        "stock": 3294,
+        "stock": 3292,
         "addPlots": 0
       },
       {
@@ -531,7 +531,7 @@
         "growSec": 1120,
         "growTime": "18:40",
         "perPlotHarvest": 12,
-        "stock": 3303,
+        "stock": 3300,
         "addPlots": 0
       },
       {
@@ -601,7 +601,7 @@
         "growSec": 1400,
         "growTime": "23:20",
         "perPlotHarvest": 16,
-        "stock": 3523,
+        "stock": 3521,
         "addPlots": 0
       },
       {
@@ -611,8 +611,8 @@
         "growSec": 1800,
         "growTime": "30:00",
         "perPlotHarvest": 12,
-        "stock": 3106,
-        "addPlots": 12
+        "stock": 3178,
+        "addPlots": 8
       },
       {
         "iid": 23238,
@@ -703,8 +703,8 @@
         "growSec": 2000,
         "growTime": "33:20",
         "perPlotHarvest": 12,
-        "stock": 3095,
-        "addPlots": 16
+        "stock": 3143,
+        "addPlots": 12
       },
       {
         "iid": 23104,
@@ -713,7 +713,7 @@
         "growSec": 1750,
         "growTime": "29:10",
         "perPlotHarvest": 25,
-        "stock": 3402,
+        "stock": 3400,
         "addPlots": 0
       },
       {
@@ -803,8 +803,8 @@
         "growSec": 1800,
         "growTime": "30:00",
         "perPlotHarvest": 12,
-        "stock": 3246,
-        "addPlots": 4
+        "stock": 3258,
+        "addPlots": 0
       },
       {
         "iid": 23126,
@@ -813,8 +813,8 @@
         "growSec": 1925,
         "growTime": "32:05",
         "perPlotHarvest": 25,
-        "stock": 2762,
-        "addPlots": 20
+        "stock": 3042,
+        "addPlots": 12
       },
       {
         "iid": 23127,
@@ -833,8 +833,8 @@
         "growSec": 2000,
         "growTime": "33:20",
         "perPlotHarvest": 12,
-        "stock": 3059,
-        "addPlots": 16
+        "stock": 3107,
+        "addPlots": 12
       },
       {
         "iid": 23137,

@@ -1,33 +1,33 @@
 {
-  "updated_at": "2026-12-11 20:57:24",
+  "updated_at": "2026-12-11 21:49:52",
   "total": 64,
   "rows": [
-    {
-      "flowerId": 23126,
-      "name": "粉鹤芋",
-      "growSec": 1925,
-      "growTime": "32:05",
-      "plots": 24,
-      "remainingSec": 344,
-      "leftCnt": 3
-    },
-    {
-      "flowerId": 23232,
-      "name": "蓝色满天星",
-      "growSec": 1800,
-      "growTime": "30:00",
-      "plots": 16,
-      "remainingSec": 1088,
-      "leftCnt": 2
-    },
     {
       "flowerId": 23125,
       "name": "幽蓝绿绒蒿",
       "growSec": 1800,
       "growTime": "30:00",
       "plots": 4,
-      "remainingSec": 1695,
-      "leftCnt": 3
+      "remainingSec": 300,
+      "leftCnt": 2
+    },
+    {
+      "flowerId": 23232,
+      "name": "蓝色满天星",
+      "growSec": 1800,
+      "growTime": "30:00",
+      "plots": 8,
+      "remainingSec": 300,
+      "leftCnt": 2
+    },
+    {
+      "flowerId": 23126,
+      "name": "粉鹤芋",
+      "growSec": 1925,
+      "growTime": "32:05",
+      "plots": 16,
+      "remainingSec": 370,
+      "leftCnt": 1
     },
     {
       "flowerId": 23090,
@@ -35,16 +35,25 @@
       "growSec": 2000,
       "growTime": "33:20",
       "plots": 16,
-      "remainingSec": 1769,
-      "leftCnt": 3
+      "remainingSec": 562,
+      "leftCnt": 2
     },
     {
       "flowerId": 23129,
       "name": "金橙海葵",
       "growSec": 2000,
       "growTime": "33:20",
+      "plots": 16,
+      "remainingSec": 711,
+      "leftCnt": 2
+    },
+    {
+      "flowerId": 23037,
+      "name": "栀子花",
+      "growSec": 1440,
+      "growTime": "24:00",
       "plots": 4,
-      "remainingSec": 1895,
+      "remainingSec": 1231,
       "leftCnt": 3
     }
   ]
