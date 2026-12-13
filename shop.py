@@ -234,6 +234,7 @@ def claim(page) -> dict:
                       "buyLimit": limit, "yuanbao": before})
         return {"ok": False, "error": msg}
 
+    core.ad_delay(page)              # 模拟真实广告时长
     end = time.time() + 30
     start = time.time()
     st = {}

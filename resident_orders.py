@@ -444,6 +444,7 @@ def _try_ad(page, key: str, box_id=None):
         _AD_TRY[ck] = now + _AD_RETRY_SEC
         return False
     core.log(f"  {label} 需看广告：已发起广告解锁，等待服务端确认…")
+    core.ad_delay(page)              # 模拟真实广告时长
     end = time.time() + _AD_WAIT_SEC
     start = time.time()
     st = {}
@@ -570,6 +571,7 @@ def watch_ad_bonus(page, reason: str = "") -> dict:
     before = int(st.get("endTime") or 0)
     r = page.evaluate(BONUS_SHARE_JS) or {}
     if r.get("ok"):
+        core.ad_delay(page)          # 模拟真实广告时长
         cur = {}
         end = time.time() + 25
         while time.time() < end and not core.STOP:
@@ -624,6 +626,7 @@ def watch_ad_bonus(page, reason: str = "") -> dict:
         _BONUS_TRY_AT = now + _BONUS_RETRY_SEC
         return {"ok": False, "reason": r.get("reason") or "点击广告失败"}
 
+    core.ad_delay(page)              # 模拟真实广告时长
     cur = {}
     end = time.time() + 30
     while time.time() < end and not core.STOP:

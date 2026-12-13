@@ -346,6 +346,7 @@ def _handle_ad(page, st: dict, want_ad: bool) -> dict:
         if mock.get("ok"):
             r = page.evaluate(AD_WATCH_JS) or {}
             if r.get("ok"):
+                core.ad_delay(page)      # 模拟真实广告时长，避免"秒领"被判第三方工具
                 end = time.time() + 25.0
                 last_tap = time.time()
                 retries = 0

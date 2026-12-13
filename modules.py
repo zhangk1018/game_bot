@@ -326,6 +326,24 @@ MODULES = [
         "custom": "cleanup",
         "params": [],
     },
+    {
+        "id": "frdSteal",
+        "name": "摘取好友鲜花",
+        "tag": "好友",
+        "group": "other",
+        "priority": 55,
+        "desc": "好友地块成熟（好友列表出现「手」形图标）时，摘取品质等级最高的若干块",
+        "params": [
+            {"key": "landsPerFriend", "label": "每个好友摘取块数", "type": "number",
+             "min": 1, "max": 20, "default": 10},
+            {"key": "maxFriends", "label": "单次最多好友数", "type": "number",
+             "min": 1, "max": 20, "default": 5},
+            {"key": "gapMin", "label": "好友间隔下限(秒)", "type": "number",
+             "min": 3, "max": 120, "default": 8},
+            {"key": "gapMax", "label": "好友间隔上限(秒)", "type": "number",
+             "min": 3, "max": 180, "default": 12},
+        ],
+    },
 ]
 
 MODULE_MAP = {m["id"]: m for m in MODULES}

@@ -1,7 +1,7 @@
 {
   "has_fml": true,
   "mb_ready": true,
-  "mature": 156,
+  "mature": 15,
   "land_count": 15,
   "interval_min": 120,
   "lands": [
@@ -10,151 +10,151 @@
       "lvl": 10,
       "flwId": 23735,
       "name": "琵琶弦韵",
-      "mature": 10,
+      "mature": 1,
       "stock": 36,
       "cycle": 600,
-      "nextAt": 1796997303552
+      "nextAt": 1797130480941
     },
     {
       "id": 2,
       "lvl": 10,
       "flwId": 23735,
       "name": "琵琶弦韵",
-      "mature": 10,
+      "mature": 1,
       "stock": 36,
       "cycle": 600,
-      "nextAt": 1796997303552
+      "nextAt": 1797130480941
     },
     {
       "id": 3,
       "lvl": 10,
       "flwId": 23735,
       "name": "琵琶弦韵",
-      "mature": 10,
+      "mature": 1,
       "stock": 36,
       "cycle": 600,
-      "nextAt": 1796997303552
+      "nextAt": 1797130480941
     },
     {
       "id": 4,
       "lvl": 10,
       "flwId": 23735,
       "name": "琵琶弦韵",
-      "mature": 10,
+      "mature": 1,
       "stock": 36,
       "cycle": 600,
-      "nextAt": 1796997303552
+      "nextAt": 1797130480941
     },
     {
       "id": 5,
       "lvl": 10,
       "flwId": 23735,
       "name": "琵琶弦韵",
-      "mature": 10,
+      "mature": 1,
       "stock": 36,
       "cycle": 600,
-      "nextAt": 1796997303552
+      "nextAt": 1797130480941
     },
     {
       "id": 6,
       "lvl": 10,
       "flwId": 23735,
       "name": "琵琶弦韵",
-      "mature": 10,
+      "mature": 1,
       "stock": 36,
       "cycle": 600,
-      "nextAt": 1796997303552
+      "nextAt": 1797130480942
     },
     {
       "id": 7,
       "lvl": 10,
       "flwId": 23735,
       "name": "琵琶弦韵",
-      "mature": 10,
+      "mature": 1,
       "stock": 36,
       "cycle": 600,
-      "nextAt": 1796997303552
+      "nextAt": 1797130480942
     },
     {
       "id": 8,
       "lvl": 10,
       "flwId": 23735,
       "name": "琵琶弦韵",
-      "mature": 10,
+      "mature": 1,
       "stock": 36,
       "cycle": 600,
-      "nextAt": 1796997303552
+      "nextAt": 1797130480942
     },
     {
       "id": 9,
       "lvl": 10,
       "flwId": 23735,
       "name": "琵琶弦韵",
-      "mature": 10,
+      "mature": 1,
       "stock": 36,
       "cycle": 600,
-      "nextAt": 1796997303552
+      "nextAt": 1797130480942
     },
     {
       "id": 10,
       "lvl": 10,
       "flwId": 23733,
       "name": "花阶聆音",
-      "mature": 11,
+      "mature": 1,
       "stock": 36,
       "cycle": 600,
-      "nextAt": 1796997365516
+      "nextAt": 1797130565516
     },
     {
       "id": 11,
       "lvl": 10,
       "flwId": 23733,
       "name": "花阶聆音",
-      "mature": 11,
+      "mature": 1,
       "stock": 36,
       "cycle": 600,
-      "nextAt": 1796997365516
+      "nextAt": 1797130565516
     },
     {
       "id": 12,
       "lvl": 10,
       "flwId": 23733,
       "name": "花阶聆音",
-      "mature": 11,
+      "mature": 1,
       "stock": 36,
       "cycle": 600,
-      "nextAt": 1796997365516
+      "nextAt": 1797130565516
     },
     {
       "id": 13,
       "lvl": 10,
       "flwId": 23733,
       "name": "花阶聆音",
-      "mature": 11,
+      "mature": 1,
       "stock": 36,
       "cycle": 600,
-      "nextAt": 1796997365516
+      "nextAt": 1797130565516
     },
     {
       "id": 14,
       "lvl": 10,
       "flwId": 23733,
       "name": "花阶聆音",
-      "mature": 11,
+      "mature": 1,
       "stock": 36,
       "cycle": 600,
-      "nextAt": 1796997365516
+      "nextAt": 1797130565516
     },
     {
       "id": 15,
       "lvl": 10,
       "flwId": 23733,
       "name": "花阶聆音",
-      "mature": 11,
+      "mature": 1,
       "stock": 36,
       "cycle": 600,
-      "nextAt": 1796997365516
+      "nextAt": 1797130565516
     }
   ],
-  "updated_at": "2026-12-11 21:49:48"
+  "updated_at": "2026-12-13 10:53:25"
 }

@@ -1,15 +1,15 @@
 {
-  "used": 2,
+  "used": 0,
   "limit": 2,
-  "remain": 0,
-  "pearl": 179327,
+  "remain": 2,
+  "pearl": 185575,
   "ok": true,
   "last_gain": 1000,
-  "last_ok_at": 1796918794.05617,
+  "last_ok_at": 1797024025.23589,
   "last_error": "",
-  "today_date": "2026-12-11",
-  "today_gain": 1000,
-  "total_gain": 336239,
+  "today_date": "2026-12-13",
+  "today_gain": 0,
+  "total_gain": 337239,
   "claims": [
     {
       "at": "2026-11-25 10:02:11",
@@ -114,7 +114,12 @@
       "at": "2026-12-11 00:06:34",
       "gain": 1000,
       "count": 2
+    },
+    {
+      "at": "2026-12-12 05:20:25",
+      "gain": 1000,
+      "count": 2
     }
   ],
-  "updated_at": "2026-12-11 21:49:54"
+  "updated_at": "2026-12-13 10:53:20"
 }

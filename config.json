@@ -13,17 +13,17 @@
     "garden": {
       "enabled": true,
       "mode": "stock",
-      "plant_under": 3250,
+      "plant_under": 3300,
       "layout": [
         {
           "quality": "仙品",
           "name": "花阶聆音",
-          "plots": 64
+          "plots": 32
         },
         {
-          "quality": "",
-          "name": "",
-          "plots": 0
+          "quality": "普品",
+          "name": "蓝星眼琉璃草",
+          "plots": 32
         },
         {
           "quality": "",
@@ -57,8 +57,8 @@
         }
       ],
       "default_mode": "empty",
-      "default_quality": "华品",
-      "default_name": "琵琶弦韵",
+      "default_quality": "珍品",
+      "default_name": "冰蓝矮牵牛",
       "water": true,
       "free_speedup": true
     },
@@ -74,11 +74,12 @@
     },
     "residents": {
       "enabled": true,
-      "order_max": 500,
+      "order_max": 350,
       "types": [
         "satin",
         "decorate",
-        "team"
+        "team",
+        "normal"
       ]
     },
     "racks": {
@@ -136,6 +137,13 @@
     },
     "cleanup": {
       "enabled": true
+    },
+    "frdSteal": {
+      "enabled": true,
+      "landsPerFriend": 10,
+      "maxFriends": 5,
+      "gapMin": 8,
+      "gapMax": 12
     }
   }
 }

@@ -389,6 +389,15 @@ def apply(args, cfg: dict, argv=()) -> None:
         args.water_free = bool(w.get("free", True))
 
 
+    # 好友鲜花摘取（默认关闭：写操作，需手动开启）
+    fs = mod("frdSteal")
+    if not _cli_given(argv, "--frd-steal", "--no-frd-steal"):
+        args.frd_steal = bool(fs.get("enabled", False))
+    args.frd_steal_lands = int(fs.get("landsPerFriend") or 10)
+    args.frd_steal_friends = int(fs.get("maxFriends") or 5)
+    args.frd_steal_gap_min = float(fs.get("gapMin") or 8)
+    args.frd_steal_gap_max = float(fs.get("gapMax") or 12)
+
     # 订单
     o = mod("orders")
     if not _cli_given(argv, "--orders", "--no-orders"):

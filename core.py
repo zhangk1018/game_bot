@@ -8,6 +8,7 @@ from __future__ import annotations
 import gc
 import json
 import os
+import random
 import re
 import shutil
 import subprocess
@@ -145,7 +146,7 @@ DEDUPE_HOME_JS = """
 PLAY_STATE_JS = """
 () => {
   const f = document.getElementById('game-iframe');
-  if (!f || !f.contentWindow || !f.contentWindow.cc) return { iframe: !!f, cc: false };
+  if (!f || !f.contentWindow || !f.contentWindow.cc) return { iframe: !!f, cc: false, g: false };
   const cc = f.contentWindow.cc;
   const shell = cc.find('Canvas/root/safeRoot/uiStage/contentSceneShell');
   const home = cc.find('Canvas/root/safeRoot/uiStage/contentSceneShell/PHomeScene');
@@ -153,7 +154,8 @@ PLAY_STATE_JS = """
   const enter = cc.find(disp + 'module_IndexEnter');
   const loading = cc.find(disp + 'module_IndexLoading');
   // shell=false 表示还停在预加载画面（游戏场景根都没建出来），用于判定加载卡死
-  return { iframe: true, cc: true, shell: !!shell, home: !!home,
+  // g=false 表示引擎已加载但游戏主逻辑没初始化（冷启动常见），只能重载页面才能救
+  return { iframe: true, cc: true, g: !!f.contentWindow.G, shell: !!shell, home: !!home,
            enter: !!enter, loading: !!loading };
 }
 """
@@ -360,7 +362,7 @@ def _caller_module() -> str:
 LOG_RETENTION_DAYS = 7
 _LOG_TIME_RE = re.compile(r"^\[(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})\]")
 _LEGACY_TIME_RE = re.compile(r"^\[\d{2}:\d{2}:\d{2}\]")
-_last_log_clean = [0.0]
+_last_log_clean_day = [None]   # 上次清理日志的日期：每天 12:00 之后只清理一次
 
 
 def _trim_log_file(path: Path, cutoff: datetime) -> None:
@@ -398,18 +400,21 @@ def _trim_log_file(path: Path, cutoff: datetime) -> None:
 
 
 def cleanup_old_logs(force: bool = False) -> None:
-    """运行日志只保留最近 7 天，每 6 小时检查一次（force=True 立即执行）"""
-    now = time.time()
-    if not force and now - _last_log_clean[0] < 6 * 3600:
-        return
-    _last_log_clean[0] = now
-    cutoff = datetime.now() - timedelta(days=LOG_RETENTION_DAYS)
+    """运行日志只保留最近 7 天；每天 12:00 之后清理一次（force=True 立即执行）"""
+    now = datetime.now()
+    if not force:
+        # 12:00 之前不清理；当天已经清过就不再重复（进程重启后最多再补一次）
+        if now.hour < 12 or _last_log_clean_day[0] == now.date():
+            return
+        _last_log_clean_day[0] = now.date()
+    cutoff = now - timedelta(days=LOG_RETENTION_DAYS)
+    ts = time.time()
     for name in ("game_auto.log", "stdout.log"):
         _trim_log_file(LOG_DIR / name, cutoff)
     # 清理轮转/归档文件
     for p in LOG_DIR.glob("*.log.*"):
         try:
-            if p.stat().st_mtime < now - LOG_RETENTION_DAYS * 86400:
+            if p.stat().st_mtime < ts - LOG_RETENTION_DAYS * 86400:
                 p.unlink()
         except OSError:
             pass
@@ -463,6 +468,50 @@ def is_console_page(url: str) -> bool:
                for host in ("localhost", "127.0.0.1"))
 
 
+def is_blank_page(url: str) -> bool:
+    """Chrome 启动自带的空白页/新标签页：白占一个渲染进程"""
+    url = url or ""
+    return not url or url == "about:blank" or url.startswith("chrome://newtab")
+
+
+def prune_pages(ctx, keep=None) -> int:
+    """串行化：同一时刻只保留 1 个游戏页 + 1 个控制台页，多余的关掉。
+
+    重复页面的来源：Chrome 崩溃/重启后旧页残留、connect() 在游戏页还没跳转完时又开了一个、
+    WebUI 并发动作各开一个。每个残留页都是独立渲染进程（几百 MB），8G 内存的机器必须回收。
+    """
+    try:
+        pages = list(ctx.pages)
+    except Exception:
+        return 0
+    if keep is None:
+        keep = next((p for p in pages if PAGE_KEYWORD in (p.url or "")), None)
+    closed = 0
+    console_kept = False
+    for p in pages:
+        if p is keep:
+            continue
+        try:
+            url = p.url or ""
+        except Exception:
+            continue
+        if is_console_page(url):
+            if not console_kept:
+                console_kept = True
+                continue
+        elif PAGE_KEYWORD not in url and not is_blank_page(url):
+            # 既不是游戏页/控制台页，也不是空白页：可能是手动开的调试页，不动
+            continue
+        try:
+            p.close()
+            closed += 1
+        except Exception:
+            pass
+    if closed:
+        log(f"回收多余标签页 {closed} 个（只留 1 个游戏页 + 1 个控制台页）", mod="回收")
+    return closed
+
+
 def ensure_console_tab(ctx) -> None:
     """补开控制台标签页：Chrome 重启后原来的 localhost:8642 标签页不会保留。
 
@@ -497,6 +546,8 @@ def connect():
             page.goto(GAME_URL, wait_until="domcontentloaded", timeout=60000)
             pages = [page]
         ensure_console_tab(ctx)
+        # 串行化：历史残留的游戏页/控制台页一并关掉，只留本次要用的这一个
+        prune_pages(ctx, keep=pages[0])
         try:
             # 会话恢复出来的标签页可能仍在后台，Chrome 会降频定时器/渲染，必须切到前台
             pages[0].bring_to_front()
@@ -734,6 +785,57 @@ def wait_home(page, seconds: float = 0, verbose: bool = False) -> bool:
         sleep(4)
 
 
+DETACH_WAIT_SEC = 30.0      # 断开等待法单次等待（开机/顶号共用），最坏 3 次 = 90s
+DETACH_WAIT_TRIES = 3
+
+
+def boot_wait_home(sess, page, wait_sec: float = DETACH_WAIT_SEC,
+                   tries: int = DETACH_WAIT_TRIES):
+    """开机冷启动：先等游戏自己进主界面，再开始检测，不在加载期间打扰它。
+
+    只读探测一次 → 没进主场景就断开连接（相当于点「停止」）→ 等 wait_sec → 重连再探测。
+    探测到「进入界面且未在加载」时立刻交回调用方（该点「开始游戏」就点），不再空等。
+    返回已进入主场景的 page；需要走正常启动流程时返回 None。
+    """
+    def probe(p):
+        try:
+            return p.evaluate(PLAY_STATE_JS) or {}
+        except Exception:
+            return {}
+
+    st = probe(page)
+    if st.get("home"):
+        log("游戏已在主界面，开始检测", mod="启动")
+        return page
+    if st.get("enter") and not st.get("loading"):
+        log("游戏已到进入界面，交回启动流程点「开始游戏」", mod="启动")
+        return None
+    if st.get("cc") and not st.get("g"):
+        # 引擎加载完但游戏逻辑没初始化（开机冷启动常见），断开等待没用，交回主循环重载
+        log("游戏引擎已加载但游戏逻辑未初始化，交回主流程重载", mod="启动")
+        return None
+    for i in range(1, tries + 1):
+        log(f"游戏尚未进入主界面，断开等待 {wait_sec:.0f}s 后再探测（{i}/{tries}）", mod="启动")
+        sess.reset()                 # 相当于点「停止」：加载期间不去抢页面
+        sleep(wait_sec)
+        if STOP:
+            return None
+        try:
+            page = sess.ensure()
+        except Exception as e:
+            log(f"等待期间重连异常：{e!r}", mod="启动")
+            return None
+        st = probe(page)
+        if st.get("home"):
+            log(f"等待 {i} 次后游戏已进主界面，开始检测", mod="启动")
+            return page
+        if st.get("enter") and not st.get("loading"):
+            log("游戏已到进入界面，交回启动流程点「开始游戏」", mod="启动")
+            return None
+    log(f"等待 {tries} 次（{wait_sec:.0f}s/次）仍未进主界面，转正常启动流程", mod="启动")
+    return None
+
+
 def iframe_ready(page) -> bool:
     """游戏 iframe 是否已经挂上：游戏包还在下载时页面只有外层壳，没有 #game-iframe"""
     try:
@@ -858,6 +960,30 @@ def sleep(seconds: float) -> None:
     end = time.time() + seconds
     while not STOP and time.time() < end:
         time.sleep(min(0.5, max(0, end - time.time())))
+
+
+AD_DELAY_MIN, AD_DELAY_MAX = 15.0, 20.0
+
+
+def ad_delay(page=None, lo: float = AD_DELAY_MIN, hi: float = AD_DELAY_MAX) -> float:
+    """触发广告后随机等 15~20 秒再领奖，模拟真实激励视频时长。
+
+    服务端会比对「领奖请求」与「广告播放记录」的时间差，点开就领会被判成使用第三方工具。
+    等待期间每 500ms 检查一次停止信号，STOP 时立即返回。
+    """
+    sec = random.uniform(lo, hi)
+    log(f"广告播放模拟：等待 {sec:.1f}s（模拟真实激励视频）", mod="广告")
+    end = time.time() + sec
+    while not STOP and time.time() < end:
+        if page is not None:
+            try:
+                page.wait_for_timeout(500)
+                continue
+            except Exception:
+                page = None      # 页面已失效：退回纯等待，别把广告流程拖挂
+                continue
+        sleep(0.5)
+    return sec
 
 
 def connect_with_retry(sess: Session, retry: float = 2.0):

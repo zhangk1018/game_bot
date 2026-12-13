@@ -61,6 +61,7 @@ import resident_orders
 import shop
 import team_orders
 import water_drops
+import frd_steal
 import welfare
 from ad_close import do_close_ads, do_close_kick, do_close_wish
 
@@ -115,18 +116,60 @@ def wait_next_round(page, seconds: float, check_every: float = 5.0) -> str:
     return ""
 
 
+# 被顶下线后的恢复：手动实测「点启动看到界面重载 → 点停止 → 等界面加载完 → 再点启动」
+# 比一直连着等主界面快。原因：加载期间客户端还在点「开始游戏」/读场景，会打断平台的包下载
+# 和场景压栈（多点一下还会再压入一个贴图残缺的 PHomeScene），120s 的点击冷却又把卡顿放大。
+KICK_DETACH_SEC = core.DETACH_WAIT_SEC     # 30s/次，最坏 3 次 = 90s
+KICK_DETACH_TRIES = core.DETACH_WAIT_TRIES
+
+
+def detach_reconnect(sess, page, wait_sec: float = KICK_DETACH_SEC,
+                     tries: int = KICK_DETACH_TRIES):
+    """断开等待法：重载游戏页 → 断开连接让页面自己加载 → 重连确认主场景。
+
+    对应手动操作：点「启动」看到游戏界面重启 → 点「停止」→ 等加载完 → 再点「启动」。
+    返回进入主场景的新 page，失败返回 None。
+    """
+    try:
+        page.reload(wait_until="commit", timeout=20000)
+    except Exception as e:
+        core.log(f"重载触发失败（继续断开等待）：{e!r}", mod="自愈")
+    sess.reset()                     # 相当于点「停止」：加载期间不去抢页面
+    for i in range(1, tries + 1):
+        core.log(f"已断开连接，等游戏界面自己加载 {wait_sec:.0f}s（第 {i}/{tries} 次）…",
+                 mod="自愈")
+        core.sleep(wait_sec)
+        if core.STOP:
+            return None
+        try:
+            new_page = sess.ensure()  # 相当于再点「启动」
+        except Exception as e:
+            core.log(f"第 {i} 次重连异常：{e!r}", mod="自愈")
+            continue
+        if core.wait_home(new_page, 20):
+            return new_page
+        core.log(f"第 {i} 次重连后仍未进主场景", mod="自愈")
+    return None
+
+
 def recover_kick(sess, page, args):
-    """顶号恢复：优先复用 Chrome 快速重登，失败再回退到完整重启。
+    """顶号恢复：先走断开等待法，失败才回退完整重启 Chrome。
 
     返回 (page, synced)；synced 表示是否需要重新做启动数据同步。
     """
     t0 = time.time()
     if args.dry_run:
         return page, False
-    new_page = page
-    if not core.relogin(new_page):
-        core.log("快速重登失败，回退为完整重启 Chrome", mod="自愈")
-        new_page = core.restart_browser(sess) or new_page
+    new_page = detach_reconnect(sess, page)
+    if new_page is None:
+        core.log("断开等待法未成功，回退为完整重启 Chrome", mod="自愈")
+        new_page = core.restart_browser(sess)
+    if new_page is None:
+        try:
+            new_page = sess.ensure()
+        except Exception as e:
+            core.log(f"重连失败，下一轮继续尝试：{e!r}", mod="自愈")
+            return None, False
     core.note_rqst(True)
     core.log(f"顶号恢复完成，耗时 {time.time() - t0:.1f}s", mod="自愈")
     return new_page, True
@@ -135,6 +178,8 @@ def recover_kick(sess, page, args):
 # 平台下载游戏包 + 游戏预加载都可能比较慢：iframe 缺失先等 2.5 分钟再判定卡住，
 # 避免每轮都重载把下载进度反复清零
 IFRAME_GRACE_SEC = 150
+# 引擎（cc）已就绪但游戏逻辑 G 没初始化：界面永远不会出来，超过这个时间就重载页面
+NO_GAME_GRACE_SEC = 90
 # 同一加载阶段（等 cc / 预加载 / 开始游戏界面）停留超过 10 分钟视为卡死：
 # 正常冷启动实测「预加载 ~3 分钟 + 点开始后加载 ~5 分钟」，留足余量
 BOOT_STALL_SEC = 600
@@ -245,7 +290,7 @@ def sync_startup(page, args) -> bool:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description="我的花园世界 自动挂机")
-    ap.add_argument("--config", default="",
+    ap.add_argument("--config", default="config.json",
                     help="读取页面保存的 config.json（命令行显式参数优先）")
     ap.add_argument("--dry-run", action="store_true", help="只读状态，不做操作")
     ap.add_argument("--once", action="store_true", help="只跑一轮")
@@ -276,6 +321,12 @@ def main() -> int:
     ap.add_argument("--pearl-max-hire", type=int, default=3, help="单轮最多雇佣几个玩家")
     ap.add_argument("--pearl-draw-budget", type=int, default=10000,
                     help="每次点击「珍珠抽奖」的预算（珍珠）")
+    add_bool_flag(ap, "frd_steal", False,
+                  "摘取好友鲜花：好友地块成熟（出现「手」形图标）时摘取品质最好的若干块")
+    ap.add_argument("--frd-steal-lands", type=int, default=10, help="每个好友摘取块数")
+    ap.add_argument("--frd-steal-friends", type=int, default=5, help="单次最多好友数")
+    ap.add_argument("--frd-steal-gap-min", type=float, default=8.0, help="好友间隔下限秒")
+    ap.add_argument("--frd-steal-gap-max", type=float, default=12.0, help="好友间隔上限秒")
     add_bool_flag(ap, "feast", True, "巧手烹糕：控制台点「开始制作」后进活动完成小游戏")
     ap.add_argument("--feast-times", type=int, default=3,
                     help="巧手烹糕本次制作次数，0=材料用完为止")
@@ -360,6 +411,7 @@ def main() -> int:
     stuck_rounds = 0  # 连续「收获有尝试但一块都没成功」的轮数（请求层挂死的直接信号）
     away_since = 0.0  # 开始离开花园主场景的时间（用于超时兜底）
     iframe_missing_since = 0.0   # game-iframe 开始缺失的时间（平台下载游戏包需要时间）
+    no_game_since = 0.0          # 引擎在但 G 缺失的开始时间（游戏逻辑没初始化）
     boot_phase = ""   # 当前加载阶段：preload / enter / scene / home
     boot_since = 0.0  # 进入当前加载阶段的时间（阶段推进就重置）
     boot_reloads = 0  # 本次卡死已重载页面的次数
@@ -379,7 +431,16 @@ def main() -> int:
                 return 0
         core.log(f"已连接 CDP，页面：{title}" + ("（dry-run）" if args.dry_run else ""))
         if not args.dry_run:
-            core.wait_home(page, 30, verbose=True)
+            # 开机冷启动：先等游戏自己进主界面（断开等待，不打扰加载），再开始检测
+            boot_page = core.boot_wait_home(sess, page)
+            if boot_page is not None:
+                page = boot_page
+            else:
+                try:
+                    page = sess.ensure()
+                    core.wait_home(page, 30, verbose=True)
+                except Exception as e:
+                    core.log(f"启动等待主界面异常：{e!r}，交由主循环自愈", mod="启动")
             if args.plant_mode == "stock":
                 core.log(f"种植=补库存（库存阈值 {args.plant_under}），"
                          f"补满后剩余空地{'种植缺省花' if args.default_mode == 'flower' else '保留'}")
@@ -418,6 +479,24 @@ def main() -> int:
                         core.sleep(15)
                     continue
                 iframe_missing_since = 0.0
+                # iframe 和引擎都在、但没有 G：游戏主逻辑没初始化（开机冷启动常见）。
+                # 这种状态界面永远出不来，只能重载页面，所以给它一个独立的超时。
+                if play.get("cc") and not play.get("g"):
+                    if not no_game_since:
+                        no_game_since = time.time()
+                        core.log("游戏引擎已加载但游戏逻辑未初始化（G 缺失），先等待", mod="自愈")
+                    elif time.time() - no_game_since > NO_GAME_GRACE_SEC:
+                        core.log(f"G 缺失超过 {NO_GAME_GRACE_SEC} 秒，重载游戏页自愈", mod="自愈")
+                        no_game_since = 0.0
+                        boot_phase, boot_since, boot_reloads = "", 0.0, 0
+                        away_since = 0.0
+                        if args.dry_run or args.once:
+                            break
+                        if not core.recover(page):
+                            core.sleep(15)
+                        continue
+                else:
+                    no_game_since = 0.0
                 # 健康监控（内存/CPU）请求重启浏览器：主线程执行，避免监控线程碰 Playwright
                 health_req = core.take_restart_request()
                 if health_req:
@@ -435,12 +514,14 @@ def main() -> int:
                 # 顶号优先：被踢时嵌套页会先弹出“你的账号在其他设备登录！”，
                 # 越早发现越能缩短掉线时间；后续模块执行期间由 wait_next_round 每 5 秒复查
                 if do_close_kick(page):
-                    core.log("检测到顶号提示，开始快速重登（复用当前 Chrome）", mod="自愈")
+                    core.log("检测到顶号提示，改用断开等待法恢复（重载→断开→等→重连）", mod="自愈")
                     if args.dry_run:
                         break
                     page, resynced = recover_kick(sess, page, args)
                     if resynced:
                         startup_synced = False
+                    if page is None:
+                        continue
                     fails = miss = 0
                     iframe_missing_since = 0.0
                     boot_phase, boot_since, boot_reloads = "", 0.0, 0
@@ -520,12 +601,14 @@ def main() -> int:
                     except Exception as e:
                         core.log(f"手动收桶失败：{e!r}", mod="我的水滴")
                 if do_close_kick(page):      # 顶号：会话已被挤掉，重载/回主场景都救不回来
-                    core.log("检测到顶号提示，开始快速重登（复用当前 Chrome）", mod="自愈")
+                    core.log("检测到顶号提示，改用断开等待法恢复（重载→断开→等→重连）", mod="自愈")
                     if args.dry_run:
                         break
                     page, resynced = recover_kick(sess, page, args)
                     if resynced:
                         startup_synced = False
+                    if page is None:
+                        continue
                     fails = miss = 0
                     iframe_missing_since = 0.0
                     boot_phase, boot_since, boot_reloads = "", 0.0, 0
@@ -624,6 +707,8 @@ def main() -> int:
                                 pass
                         if args.pearls:
                             acted += core.run_module("采集珍珠", pearl.do_pearls, page, args)
+                        if args.frd_steal:
+                            acted += core.run_module("摘取好友鲜花", frd_steal.do_steal, page, args)
                         if args.residents:
                             acted += core.run_module("居民订单", resident_orders.do_orders, page, args)
                         if args.team:
@@ -860,6 +945,12 @@ def main() -> int:
         core.log(f"未捕获异常：{e!r}")
         return 2
     finally:
+        # 跑完释放页面：把运行期间残留的多余游戏页/控制台页关掉，只留当前这一个
+        try:
+            for _ctx in sess.browser.contexts:
+                core.prune_pages(_ctx, keep=sess.page)
+        except Exception:
+            pass
         # connect_over_cdp 下 browser.close() 会连带关掉用户的 Chrome，这里只停 playwright
         sess.reset()
         core.log("已停止")

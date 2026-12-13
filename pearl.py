@@ -551,6 +551,7 @@ def claim_free(page, max_times: int = 2) -> dict:
         if core.STOP:
             break
         core.log(f"免费珍珠：发起看广告领取（今日 {used + done}/{limit or '?'}）…")
+        core.ad_delay(page)          # 模拟真实广告时长
         r = _claim_once(page)
         if not r.get("ok"):
             last_err = r.get("err") or "领取失败"

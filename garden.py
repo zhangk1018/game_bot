@@ -999,6 +999,8 @@ def ripen_all(page, mode: str = "all") -> dict:
     if not res.get("ok"):
         core.log(f"立即成熟失败：{res.get('reason') or '无法触发'}")
         return res
+    if mode == "all":
+        core.ad_delay(page)          # 模拟真实广告时长
     # 接口回包经常比实际催熟晚很多，这里同时看回调和地块状态：
     # 目标地块全部不再是「缺水/生长」就算完成，避免误报超时
     targets = {x["name"] for x in planted}

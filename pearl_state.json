@@ -1,50 +1,50 @@
 {
   "source": "世界",
   "hire_cap": 3,
-  "hire_item": 446,
-  "can_recv": 3548,
+  "hire_item": 424,
+  "can_recv": 474,
   "places": [
     {
       "place_id": 1,
       "state": "劳动中",
-      "labor_uid": 43552365100751,
-      "name": "花艺师",
-      "lvl": 16,
-      "labor_end_at": 1797003333577,
-      "labor_left": 6339,
-      "next_at": 1796997034114,
-      "can_recv": 1140,
-      "remain": 180,
-      "total": 200,
-      "make_num": 5
+      "labor_uid": 8994540100362,
+      "name": "s362.火龙果",
+      "lvl": 36,
+      "labor_end_at": 1797135103875,
+      "labor_left": 4666,
+      "next_at": 1797130604083,
+      "can_recv": 142,
+      "remain": 78,
+      "total": 120,
+      "make_num": 3
     },
     {
       "place_id": 2,
       "state": "劳动中",
-      "labor_uid": 1550549100071,
-      "name": "花艺师",
-      "lvl": 5,
-      "labor_end_at": 1797003334892,
-      "labor_left": 6340,
-      "next_at": 1796997035118,
-      "can_recv": 1220,
-      "remain": 180,
-      "total": 200,
-      "make_num": 5
+      "labor_uid": 38476614100710,
+      "name": "s710.发如雪",
+      "lvl": 50,
+      "labor_end_at": 1797135104956,
+      "labor_left": 4667,
+      "next_at": 1797130605083,
+      "can_recv": 176,
+      "remain": 104,
+      "total": 160,
+      "make_num": 4
     },
     {
       "place_id": 3,
       "state": "劳动中",
-      "labor_uid": 10235044100389,
-      "name": "花艺师",
-      "lvl": 7,
-      "labor_end_at": 1797003417644,
-      "labor_left": 6423,
-      "next_at": 1796997118120,
-      "can_recv": 1188,
-      "remain": 180,
-      "total": 200,
-      "make_num": 5
+      "labor_uid": 65014950100710,
+      "name": "s710.犇犇大魔王",
+      "lvl": 36,
+      "labor_end_at": 1797135113893,
+      "labor_left": 4676,
+      "next_at": 1797130614083,
+      "can_recv": 156,
+      "remain": 104,
+      "total": 160,
+      "make_num": 4
     },
     {
       "place_id": 4,
@@ -61,5 +61,5 @@
       "make_num": 0
     }
   ],
-  "updated_at": "2026-12-11 21:49:54"
+  "updated_at": "2026-12-13 10:53:57"
 }

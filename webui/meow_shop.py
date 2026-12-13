@@ -630,11 +630,8 @@ def run(games: int = 1) -> None:
         except Exception as e:
             _write_state(running=False, phase="异常", pid=0, note=str(e)[:300])
             raise
-        finally:
-            try:
-                browser.close()
-            except Exception:
-                pass
+        # 结束后不调用 browser.close()：connect_over_cdp 下它会把自动化 Chrome 一起关掉
+        # （下次得重开、重新下 300MB 游戏资源），驱动随 sync_playwright 退出回收
 
 
 def main() -> None:
