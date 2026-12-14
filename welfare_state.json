@@ -1,9 +1,9 @@
 {
   "ok": true,
-  "drawCnt": 8,
+  "drawCnt": 0,
   "max": 8,
-  "next_cd": 0,
-  "next_at": 0,
-  "updated_at": "2026-12-13 10:53:20",
+  "next_cd": 1612,
+  "next_at": 1797233696,
+  "updated_at": "2026-12-14 15:08:04",
   "last_error": ""
 }

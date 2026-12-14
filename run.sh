@@ -427,7 +427,7 @@ case "$CMD" in
     setup)   setup ;;
     start)   start ;;
     stop)    stop ;;
-    restart) stop; sleep 1; start ;;
+    restart) stop; sleep 6; start ;;   # 等旧实例完全退出，避免新进程抢不到单实例锁而秒退
     status)  status ;;
     log)     tail -f "$OUT" ;;
     stats)   "$PY" "$DIR/flower_stats.py" ;;

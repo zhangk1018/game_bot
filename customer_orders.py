@@ -131,6 +131,33 @@ CUSTOMER_ORDERS_JS = """
 
 # 纯接口完成一单：花艺库存不足时先 makeFlowerArt 制作，再 finishOrder 交付。
 # 不打开 OrderCustomerDlg，不点「一键制作」，不依赖快速交付开关。
+CUSTOMER_REJECT_JS = """
+(npcId) => {
+  const W = document.getElementById('game-iframe').contentWindow;
+  const c = W.G && W.G.orderCustomerCtrl;
+  if (!c || typeof c.rejectOrder !== 'function') return { ok: false, reason: 'rejectOrder 接口不存在' };
+  W.__reject = { done: false, ok: false, err: null };
+  try {
+    // 与客户端弹窗「拒绝」同一接口：gs.orderCustomer.rejectOrder {npcId, guestNpcIdList}
+    c.rejectOrder(Number(npcId), [],
+      () => { W.__reject = { done: true, ok: true, err: null }; },
+      (e) => { W.__reject = { done: true, ok: false,
+               err: (e && (e.msg || e.code)) ? String(e.msg || ('code=' + e.code)) : String(e) }; });
+  } catch (e) {
+    return { ok: false, reason: '调用异常：' + e.message };
+  }
+  return { ok: true };
+}
+"""
+
+CUSTOMER_REJECT_STATUS_JS = "() => window.__reject || null"
+
+# 花艺数量为 1 的订单：拒绝后 NPC 会离开，避免一直占着订单位
+_reject_at: dict[int, float] = {}
+REJECT_RETRY_SEC = 600.0
+
+# 纯接口完成一单：花艺库存不足时先 makeFlowerArt 制作，再 finishOrder 交付。
+# 不打开 OrderCustomerDlg，不点「一键制作」，不依赖快速交付开关。
 CUSTOMER_FINISH_JS = """
 async (args) => {
   const npcId = args[0], artId = args[1], need = args[2], vase = args[3], flowers = args[4];
@@ -257,6 +284,33 @@ _craft_cooldown: dict[int, float] = {}
 CRAFT_COOLDOWN_SEC = 600.0
 
 
+def _reject_one(page, npc: int) -> tuple[bool, str]:
+    """拒绝一单，让顾客离开（与游戏弹窗「拒绝」同一接口）
+
+    实测该接口经常不回包，所以回包超时后再看订单列表：
+    该 npc 消失或花艺数量变成 ≥2，都说明拒绝已生效。
+    """
+    res = page.evaluate(CUSTOMER_REJECT_JS, npc) or {}
+    if not res.get("ok"):
+        return False, res.get("reason") or "无法调用"
+    end = time.time() + 4
+    while time.time() < end:
+        page.wait_for_timeout(300)
+        st = page.evaluate(CUSTOMER_REJECT_STATUS_JS) or {}
+        if st.get("done"):
+            return bool(st.get("ok")), st.get("err") or ""
+    try:
+        orders = (page.evaluate(CUSTOMER_ORDERS_JS) or {}).get("orders") or []
+        now = {int(o["npcId"]): int(o.get("num") or 1) for o in orders}
+        if npc not in now:
+            return True, "顾客已离开"
+        if now[npc] >= 2:
+            return True, "已刷新为更大的订单"
+    except Exception:
+        pass
+    return False, "4 秒无回包且订单未变化"
+
+
 def do_orders(page, args) -> int:
     """遍历当前所有顾客订单，走接口直接「制作交付」，全程不弹窗"""
     global _last_gen_try
@@ -297,6 +351,26 @@ def do_orders(page, args) -> int:
                          + (f"（清理残留 NPC {g['cleaned']} 个）" if g.get("cleaned") else ""))
             elif g.get("cleaned"):
                 core.log(f"顾客单：清理残留 NPC {g['cleaned']} 个，暂未生成新单")
+        if not orders:
+            return 0
+
+    # 花艺数量偏小的订单收益低：不高于阈值就拒绝（顾客离开），0 表示不限制
+    num_min = max(0, int(getattr(args, "customer_num_min", 0) or 0))
+    single = [o for o in orders if int(o.get("num") or 1) <= num_min]
+    if single:
+        now0 = time.time()
+        for o in single:
+            npc = int(o["npcId"])
+            if _reject_at.get(npc, 0) > now0:
+                continue
+            _reject_at[npc] = now0 + REJECT_RETRY_SEC
+            ok, err = _reject_one(page, npc)
+            if ok:
+                core.log(f"顾客单：已拒绝花艺数量 ≤{num_min} 的订单 npc={npc}"
+                         f"（{o.get('num')} 个），顾客已离开")
+            else:
+                core.log(f"顾客单：拒绝 npc={npc} 未成功（{err}），本单暂不处理")
+        orders = [o for o in orders if int(o.get("num") or 1) > num_min]
         if not orders:
             return 0
 

@@ -404,6 +404,9 @@ def apply(args, cfg: dict, argv=()) -> None:
         args.orders = bool(o.get("enabled", True))
     if not _cli_given(argv, "--order-max"):
         args.order_max = int(o.get("order_max") or 3)
+    if not _cli_given(argv, "--customer-num-min"):
+        # 只接花艺数量大于该值的订单：0 表示不限制（1~9 个花艺的订单都做）
+        args.customer_num_min = max(0, min(9, int(o.get("num_min") or 0)))
 
     r = mod("residents")
     if not _cli_given(argv, "--residents", "--no-residents"):

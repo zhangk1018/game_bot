@@ -168,6 +168,8 @@ MODULES = [
         "params": [
             {"key": "order_max", "label": "订单上限", "type": "number",
              "min": 1, "max": 9999, "default": 350},
+            {"key": "num_min", "label": "订单花艺数量", "type": "number",
+             "min": 0, "max": 9, "default": 0},
         ],
     },
     {

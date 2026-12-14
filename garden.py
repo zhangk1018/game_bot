@@ -976,12 +976,17 @@ def ripen_all(page, mode: str = "all") -> dict:
         core.log(f"立即成熟：读取地块失败：{data.get('reason')}")
         return data
     lands = data.get("lands") or []
-    planted = [x for x in lands if x.get("state") in (1, 2) and x.get("landId")]
+    # 只催熟「生长中」的鲜花：未浇水的种子地加速没有意义（生长计时还没开始），
+    # 白白消耗加速卡/广告次数，所以单独挑出来跳过。
+    planted = [x for x in lands if x.get("state") == 2 and x.get("landId")]
+    dry = [x for x in lands if x.get("state") == 1 and x.get("landId")]
     if not planted:
-        core.log("立即成熟：没有已种且未成熟的鲜花")
+        core.log("立即成熟：没有生长中的鲜花"
+                 + (f"（{len(dry)} 块未浇水，先浇水再催熟）" if dry else ""))
         return {"ok": True, "nothing": True}
     label = "全部加速（看广告）" if mode == "all" else "加速（批量用卡）"
-    core.log(f"立即成熟：{label}，目标 {len(planted)} 块未成熟鲜花…")
+    core.log(f"立即成熟：{label}，目标 {len(planted)} 块生长中鲜花"
+             + (f"（跳过 {len(dry)} 块未浇水种子）" if dry else "") + "…")
     if mode == "all":
         # 浏览器端没有激励视频：先把 SDK 的 loadVideo/playVideo 模拟成功，
         # 让 share(3) 真正走到服务端，拿到每日 6 次的免费全部加速
@@ -993,14 +998,13 @@ def ripen_all(page, mode: str = "all") -> dict:
         if not mock.get("ok"):
             core.log(f"立即成熟失败：广告接口不可用（{mock.get('reason') or '未知原因'}）")
             return {"ok": False, "reason": "ad-unavailable"}
+        core.ad_delay(page)          # 先模拟看完广告，再领「全部加速」，否则花熟了还在等广告
         res = page.evaluate(RIPEN_AD_JS) or {}
     else:
         res = page.evaluate(RIPEN_BATCH_JS, [x["landId"] for x in planted]) or {}
     if not res.get("ok"):
         core.log(f"立即成熟失败：{res.get('reason') or '无法触发'}")
         return res
-    if mode == "all":
-        core.ad_delay(page)          # 模拟真实广告时长
     # 接口回包经常比实际催熟晚很多，这里同时看回调和地块状态：
     # 目标地块全部不再是「缺水/生长」就算完成，避免误报超时
     targets = {x["name"] for x in planted}
@@ -1087,10 +1091,10 @@ def speedup_flower(page, flower_id: int) -> dict:
         return data
     targets = [x for x in (data.get("lands") or [])
                if int(x.get("flowerId") or 0) == flower_id
-               and x.get("state") in (1, 2) and x.get("landId")]
+               and x.get("state") == 2 and x.get("landId")]
     name = (flower_meta().get(flower_id) or {}).get("name") or f"花 {flower_id}"
     if not targets:
-        core.log(f"单独加速：{name} 没有可催熟的地块")
+        core.log(f"单独加速：{name} 没有生长中的地块（未浇水的先浇水再催熟）")
         return {"ok": True, "nothing": True}
     core.log(f"单独加速：{name} 共 {len(targets)} 块，使用加速卡催熟…")
     res = page.evaluate(RIPEN_BATCH_JS, [x["landId"] for x in targets]) or {}

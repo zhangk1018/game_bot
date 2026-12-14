@@ -658,7 +658,14 @@ def main() -> int:
                         ripen_mode = garden.take_ripen_request() if not args.dry_run else None
                         if ripen_mode:
                             try:
-                                garden.ripen_all(page, ripen_mode)
+                                res = garden.ripen_all(page, ripen_mode)
+                                # 催熟完成后立刻收花，不等下一轮（否则花已熟还停在原地）
+                                if not args.dry_run and not (res or {}).get("nothing"):
+                                    lands_now = garden.read_lands(page).get("lands") or []
+                                    h_acted, h_att, h_touch = garden.harvest_all(page, lands_now, args)
+                                    if h_acted:
+                                        acted += h_acted
+                                        core.log(f"催熟后立即收花 {h_acted} 块", mod="鲜花种植")
                             except Exception as e:
                                 core.log(f"立即成熟失败：{e!r}", mod="鲜花种植")
                         # 控制台「地块使用-加速」：用加速卡催熟指定品种

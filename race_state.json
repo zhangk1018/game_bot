@@ -1,8 +1,8 @@
 {
-  "updated_at": "2026-12-13 10:42:38",
+  "updated_at": "2026-12-14 14:52:50",
   "quota": 0,
-  "status": 2,
-  "note": "本周可接任务已用完",
+  "status": 0,
+  "note": "当前不在执行时段",
   "mine": [],
   "noQualUntil": 0
 }
