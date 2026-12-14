@@ -1,48 +1,48 @@
 {
   "source": "世界",
   "hire_cap": 3,
-  "hire_item": 408,
-  "can_recv": 1318,
+  "hire_item": 405,
+  "can_recv": 2224,
   "places": [
     {
       "place_id": 1,
       "state": "劳动中",
-      "labor_uid": 61792092100859,
-      "name": "s859.叶赫那拉凌旋",
-      "lvl": 15,
-      "labor_end_at": 1797238474919,
-      "labor_left": 6391,
-      "next_at": 1797232174995,
-      "can_recv": 405,
-      "remain": 180,
-      "total": 200,
-      "make_num": 5
+      "labor_uid": 4100536100168,
+      "name": "s168.上官诗兰",
+      "lvl": 35,
+      "labor_end_at": 1797245688694,
+      "labor_left": 3295,
+      "next_at": 1797242449529,
+      "can_recv": 711,
+      "remain": 114,
+      "total": 240,
+      "make_num": 6
     },
     {
       "place_id": 2,
       "state": "劳动中",
-      "labor_uid": 1197220100053,
-      "name": "花艺师",
-      "lvl": 10,
-      "labor_end_at": 1797238495422,
-      "labor_left": 6412,
-      "next_at": 1797232195996,
-      "can_recv": 368,
-      "remain": 252,
-      "total": 280,
-      "make_num": 7
+      "labor_uid": 9328157100369,
+      "name": "s369.顾笑晴",
+      "lvl": 22,
+      "labor_end_at": 1797245734048,
+      "labor_left": 3340,
+      "next_at": 1797242494530,
+      "can_recv": 683,
+      "remain": 57,
+      "total": 120,
+      "make_num": 3
     },
     {
       "place_id": 3,
       "state": "劳动中",
-      "labor_uid": 31724232100653,
-      "name": "花艺师",
-      "lvl": 10,
-      "labor_end_at": 1797238505728,
-      "labor_left": 6422,
-      "next_at": 1797232205996,
-      "can_recv": 545,
-      "remain": 180,
+      "labor_uid": 419476100015,
+      "name": "s15.姜蓓洁",
+      "lvl": 35,
+      "labor_end_at": 1797245735284,
+      "labor_left": 3341,
+      "next_at": 1797242495530,
+      "can_recv": 830,
+      "remain": 95,
       "total": 200,
       "make_num": 5
     },
@@ -61,5 +61,5 @@
       "make_num": 0
     }
   ],
-  "updated_at": "2026-12-14 15:08:03"
+  "updated_at": "2026-12-14 17:59:53"
 }

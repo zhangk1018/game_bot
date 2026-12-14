@@ -268,6 +268,8 @@ def do_racks(page, args) -> int:
     # 收金币和上架都依赖「广告加成（双倍金币）」：未恢复前暂停整个花艺售卖
     ad = _ensure_bonus(page, args, "花艺售卖")
     if not ad.get("active"):
+        if ad.get("reason") == "stopped":
+            return 0        # 正在停止，加成结果留待下轮确认，不算失败
         core.log(f"花艺售卖暂停：广告加成未生效（{ad.get('reason') or '未知原因'}），"
                  f"等加成恢复后再收金币/上架（待收 {len(ready)} 台，空台 {len(empty)} 个）")
         return 0

@@ -479,6 +479,19 @@ def main() -> int:
                         core.sleep(15)
                     continue
                 iframe_missing_since = 0.0
+                # 风控自检：出现「数据异常 / 第三方工具」提示立即停机，避免继续撞接口
+                ban = core.check_ban(page)
+                if ban:
+                    core.log(f"[风控] 检测到异常提示：{ban} —— 立即停止挂机，"
+                             f"避免继续触发判定，请人工确认账号状态", mod="风控")
+                    try:
+                        with open(core.LOG_DIR / "ban_state.json", "w", encoding="utf-8") as f:
+                            json.dump({"at": time.strftime("%Y-%m-%d %H:%M:%S"), "text": ban}, f,
+                                      ensure_ascii=False)
+                    except Exception:
+                        pass
+                    core.STOP = True
+                    break
                 # iframe 和引擎都在、但没有 G：游戏主逻辑没初始化（开机冷启动常见）。
                 # 这种状态界面永远出不来，只能重载页面，所以给它一个独立的超时。
                 if play.get("cc") and not play.get("g"):

@@ -574,20 +574,27 @@ def watch_ad_bonus(page, reason: str = "") -> dict:
         core.ad_delay(page)          # 模拟真实广告时长
         cur = {}
         end = time.time() + 25
-        while time.time() < end and not core.STOP:
-            page.wait_for_timeout(500)
+        while True:
+            # 先读状态再判断停止：停止信号可能正好落在广告刚看完的时刻，
+            # 此时服务端已经加成成功，不能因为 STOP 抢先退出就误判失败
             cur = page.evaluate(BONUS_STATE_JS) or {}
             if cur.get("active") and int(cur.get("endTime") or 0) > before:
+                break
+            if core.STOP or time.time() >= end:
                 break
             a = page.evaluate(BONUS_SHARE_STATUS_JS) or {}
             if a.get("done") and not a.get("ok"):
                 break
+            page.wait_for_timeout(500)
         if cur.get("active") and int(cur.get("endTime") or 0) > before:
             page.evaluate(RESIDENT_DLG_CLEAN_JS)
             write_bonus_snapshot(page)
             remain = int(cur.get("remainSec") or 0)
             core.log(f"{label}：已获得双倍金币加成（接口直领），剩余 {core.fmt_secs(remain)}")
             return {"ok": True, "cached": False, "remainSec": remain}
+        if core.STOP:
+            core.log(f"{label}：收到停止信号，加成结果留待下轮确认（不记冷却）")
+            return {"ok": False, "reason": "stopped"}
         a = page.evaluate(BONUS_SHARE_STATUS_JS) or {}
         core.log(f"{label}：接口直领未生效（{a.get('err') or '超时'}），回退弹窗流程")
 
@@ -629,20 +636,26 @@ def watch_ad_bonus(page, reason: str = "") -> dict:
     core.ad_delay(page)              # 模拟真实广告时长
     cur = {}
     end = time.time() + 30
-    while time.time() < end and not core.STOP:
-        page.wait_for_timeout(500)
+    while True:
+        # 同上：先读状态再判断停止，避免广告刚看完就被 STOP 误判成失败
         cur = page.evaluate(BONUS_STATE_JS) or {}
         if cur.get("active") and int(cur.get("endTime") or 0) > before:
             break
+        if core.STOP or time.time() >= end:
+            break
+        page.wait_for_timeout(500)
     page.evaluate(RESIDENT_DLG_CLEAN_JS)
     write_bonus_snapshot(page)
-    if not (cur.get("active") and int(cur.get("endTime") or 0) > before):
-        core.log(f"{label}：看广告后加成未生效或超时")
-        _BONUS_TRY_AT = time.time() + _BONUS_RETRY_SEC
-        return {"ok": False, "reason": "加成未生效"}
-    remain = int(cur.get("remainSec") or 0)
-    core.log(f"{label}：已获得双倍金币加成，剩余 {core.fmt_secs(remain)}")
-    return {"ok": True, "cached": False, "remainSec": remain}
+    if cur.get("active") and int(cur.get("endTime") or 0) > before:
+        remain = int(cur.get("remainSec") or 0)
+        core.log(f"{label}：已获得双倍金币加成，剩余 {core.fmt_secs(remain)}")
+        return {"ok": True, "cached": False, "remainSec": remain}
+    if core.STOP:
+        core.log(f"{label}：收到停止信号，加成结果留待下轮确认（不记冷却）")
+        return {"ok": False, "reason": "stopped"}
+    core.log(f"{label}：看广告后加成未生效或超时")
+    _BONUS_TRY_AT = time.time() + _BONUS_RETRY_SEC
+    return {"ok": False, "reason": "加成未生效"}
 
 
 def ensure_ad_bonus(page, reason: str = "", force: bool = True) -> dict:

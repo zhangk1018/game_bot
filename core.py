@@ -512,6 +512,40 @@ def prune_pages(ctx, keep=None) -> int:
     return closed
 
 
+# ===== 风控信号检测：游戏内出现「数据异常 / 第三方工具」类提示时立即停机 =====
+BAN_CHECK_JS = """
+() => {
+  try {
+    const W = document.getElementById('game-iframe').contentWindow;
+    const cc = W.cc;
+    if (!cc || !cc.director) return '';
+    const scene = cc.director.getScene();
+    if (!scene) return '';
+    const hits = [];
+    const bad = (s) => s && (s.indexOf('数据异常') >= 0 || s.indexOf('第三方') >= 0
+                             || s.indexOf('加急修复') >= 0 || s.indexOf('非官方') >= 0);
+    const walk = (n, d) => {
+      if (!n || d > 8 || hits.length > 3) return;
+      const c = n.getComponent && n.getComponent(cc.Label);
+      const s = c && c.string;
+      if (bad(s)) hits.push(String(s).slice(0, 60));
+      (n.children || []).forEach((x) => walk(x, d + 1));
+    };
+    scene.children.forEach((x) => walk(x, 0));
+    return hits.join(' | ');
+  } catch (e) { return ''; }
+}
+"""
+
+
+def check_ban(page) -> str:
+    """命中风控提示时返回提示文本，否则返回空串（只读，无副作用）"""
+    try:
+        return (page.evaluate(BAN_CHECK_JS) or "").strip()
+    except Exception:
+        return ""
+
+
 def ensure_console_tab(ctx) -> None:
     """补开控制台标签页：Chrome 重启后原来的 localhost:8642 标签页不会保留。
 

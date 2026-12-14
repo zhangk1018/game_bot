@@ -113,6 +113,15 @@ _HARVEST_NAMES: list[str] = []
 # 「同批地块还没全部进入免费窗口」只提示一次，避免每轮刷屏
 _FREE_SPLIT_LOGGED = False
 
+# 免费加速最小间隔：每 30 秒一轮都触发会让服务端看到远超人类的操作频率
+FREE_GAP_SEC = 60.0
+_last_free_ts = 0.0
+
+# 「全部加速（看广告）」限流：游戏本身每天只有少数几次，狂点会被判第三方工具
+RIPEN_AD_DAILY_MAX = 6
+RIPEN_AD_GAP_SEC = 600.0
+_ripen_ad = {"date": "", "count": 0, "last": 0.0}
+
 
 def _prune_race_lands(lands: list[dict], race_lands: dict[str, int]) -> None:
     """竞赛花已收获/被替换的地块，从竞赛占用表移除"""
@@ -786,8 +795,10 @@ PLANT_BATCH_JS = """
   const W = document.getElementById('game-iframe').contentWindow;
   const c = W.G && W.G.usrLandCtrl;
   if (!c || typeof c.plantBatch !== 'function') return { ok: false, reason: '找不到 usrLandCtrl.plantBatch' };
-  if (W.__plantBatch && !W.__plantBatch.done) return { ok: false, reason: '上一次批量种植还没回包' };
-  W.__plantBatch = { done: false, ok: false, err: null };
+  // 锁超过 20 秒视为失效：服务端不回包时不能永久卡住后续几轮
+  if (W.__plantBatch && !W.__plantBatch.done && Date.now() - (W.__plantBatch.t || 0) < 20000)
+    return { ok: false, reason: '上一次批量种植还没回包' };
+  W.__plantBatch = { done: false, ok: false, err: null, t: Date.now() };
   const bad = (e) => { W.__plantBatch = { done: true, ok: false,
                     err: (e && (e.msg || e.message)) ? String(e.msg || e.message) : String(e) }; };
   try {
@@ -817,8 +828,10 @@ HARVEST_ONE_KEY_JS = """
   const W = document.getElementById('game-iframe').contentWindow;
   const c = W.G && W.G.usrLandCtrl;
   if (!c || typeof c.harvestOneKey !== 'function') return { ok: false, reason: '找不到 usrLandCtrl.harvestOneKey' };
-  if (W.__harvestOne && !W.__harvestOne.done) return { ok: false, reason: '上一次一键收获还没回包' };
-  W.__harvestOne = { done: false, ok: false, err: null };
+  // 锁超过 20 秒视为失效：服务端不回包时不能永久卡住后续几轮
+  if (W.__harvestOne && !W.__harvestOne.done && Date.now() - (W.__harvestOne.t || 0) < 20000)
+    return { ok: false, reason: '上一次一键收获还没回包' };
+  W.__harvestOne = { done: false, ok: false, err: null, t: Date.now() };
   const bad = (e) => { W.__harvestOne = { done: true, ok: false,
                     err: (e && (e.msg || e.message)) ? String(e.msg || e.message) : String(e) }; };
   try {
@@ -847,8 +860,10 @@ WATER_BATCH_JS = """
   const W = document.getElementById('game-iframe').contentWindow;
   const c = W.G && W.G.usrLandCtrl;
   if (!c || typeof c.waterBatch !== 'function') return { ok: false, reason: '找不到 usrLandCtrl.waterBatch' };
-  if (W.__waterBatch && !W.__waterBatch.done) return { ok: false, reason: '上一次批量浇水还没回包' };
-  W.__waterBatch = { done: false, ok: false, err: null };
+  // 锁超过 20 秒视为失效：服务端不回包时不能永久卡住后续几轮
+  if (W.__waterBatch && !W.__waterBatch.done && Date.now() - (W.__waterBatch.t || 0) < 20000)
+    return { ok: false, reason: '上一次批量浇水还没回包' };
+  W.__waterBatch = { done: false, ok: false, err: null, t: Date.now() };
   const bad = (e) => { W.__waterBatch = { done: true, ok: false,
                      err: (e && (e.msg || e.message)) ? String(e.msg || e.message) : String(e) }; };
   try {
@@ -879,8 +894,10 @@ SPEED_FREE_JS = """
   const ctrl = G.gMgr && G.gMgr.usrLandCtrl;
   if (!ctrl || typeof ctrl.speedUpFree !== 'function') return { ok: false, reason: '找不到 usrLandCtrl.speedUpFree' };
   const prev = window.__speedFree;
-  if (prev && !prev.done) return { ok: false, reason: '上一次免费加速还没回包' };
-  const st = { done: false, ok: false };
+  // 锁超过 20 秒视为失效：服务端不回包时不能永久卡住后续几轮
+  if (prev && !prev.done && Date.now() - (prev.t || 0) < 20000)
+    return { ok: false, reason: '上一次免费加速还没回包' };
+  const st = { done: false, ok: false, t: Date.now() };
   window.__speedFree = st;
   try {
     ctrl.speedUpFree(
@@ -985,6 +1002,21 @@ def ripen_all(page, mode: str = "all") -> dict:
                  + (f"（{len(dry)} 块未浇水，先浇水再催熟）" if dry else ""))
         return {"ok": True, "nothing": True}
     label = "全部加速（看广告）" if mode == "all" else "加速（批量用卡）"
+    if mode == "all":
+        # 看广告的全部加速是游戏稀缺资源（每天少数几次），狂点最容易被判「第三方工具」：
+        # 每日上限 + 最小间隔，超限自动降级为加速卡模式
+        today = time.strftime("%Y-%m-%d")
+        if _ripen_ad["date"] != today:
+            _ripen_ad.update(date=today, count=0, last=0.0)
+        if _ripen_ad["count"] >= RIPEN_AD_DAILY_MAX:
+            core.log(f"立即成熟：今日看广告加速已达上限 {RIPEN_AD_DAILY_MAX} 次，改用加速卡")
+            mode = "card"
+            label = "加速（批量用卡）"
+        elif _ripen_ad["count"] > 0 and time.time() - _ripen_ad["last"] < RIPEN_AD_GAP_SEC:
+            core.log(f"立即成熟：距上次看广告加速不足 {int(RIPEN_AD_GAP_SEC // 60)} 分钟，本轮跳过")
+            return {"ok": False, "reason": "ad-gap"}
+        else:
+            _ripen_ad.update(count=_ripen_ad["count"] + 1, last=time.time())
     core.log(f"立即成熟：{label}，目标 {len(planted)} 块生长中鲜花"
              + (f"（跳过 {len(dry)} 块未浇水种子）" if dry else "") + "…")
     if mode == "all":
@@ -1355,8 +1387,11 @@ def free_speedup(page, lands, limit: int = FREE_SPEEDUP_SEC) -> list[str]:
 
     返回本次触发的地块名列表；没有窗口内地块或调用失败时返回空列表。
     """
-    global _FREE_SPLIT_LOGGED
+    global _FREE_SPLIT_LOGGED, _last_free_ts
     if limit <= 0:
+        return []
+    # 限流：两次免费加速至少间隔 FREE_GAP_SEC，避免每轮 30 秒都发一次写请求
+    if time.time() - _last_free_ts < FREE_GAP_SEC:
         return []
     cand = [x["name"] for x in lands
             if x["state"] == 2 and x["leftSec"] is not None and 0 < x["leftSec"] <= limit]
@@ -1383,6 +1418,7 @@ def free_speedup(page, lands, limit: int = FREE_SPEEDUP_SEC) -> list[str]:
     if not res.get("ok"):
         core.log(f"免费加速跳过：{res.get('reason')}")
         return []
+    _last_free_ts = time.time()
     end = time.time() + 8
     st = {}
     while time.time() < end and not core.STOP:

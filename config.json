@@ -13,7 +13,7 @@
     "garden": {
       "enabled": true,
       "mode": "stock",
-      "plant_under": 3500,
+      "plant_under": 3400,
       "layout": [
         {
           "quality": "华品",
@@ -57,8 +57,8 @@
         }
       ],
       "default_mode": "empty",
-      "default_quality": "华品",
-      "default_name": "粉冠",
+      "default_quality": "凡品",
+      "default_name": "紫罗兰",
       "water": true,
       "free_speedup": true
     },
