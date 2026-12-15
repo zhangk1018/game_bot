@@ -398,6 +398,14 @@ def apply(args, cfg: dict, argv=()) -> None:
     args.frd_steal_gap_min = float(fs.get("gapMin") or 8)
     args.frd_steal_gap_max = float(fs.get("gapMax") or 12)
 
+    # 分享奖励：等级提升(4) / 新花艺(6) / 培育成功(7) 的纯分享奖励自动领取
+    sr = mod("shareReward")
+    if not _cli_given(argv, "--share-reward", "--no-share-reward"):
+        args.share_reward = bool(sr.get("enabled", True))
+    args.share_reward_max = int(sr.get("maxPerRound") or 2)
+    args.share_reward_gap_min = float(sr.get("gapMin") or 15)
+    args.share_reward_gap_max = float(sr.get("gapMax") or 20)
+
     # 订单
     o = mod("orders")
     if not _cli_given(argv, "--orders", "--no-orders"):

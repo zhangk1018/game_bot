@@ -43,7 +43,7 @@ GROUPS = [
 LOG_MODULES = [
     "鲜花种植", "我的鲜花", "我的水滴", "顾客订单", "居民订单",
     "花艺售卖", "采集珍珠", "公会种植", "公会竞赛", "福利宝箱",
-    "我的商城", "巧手烹糕", "梳丝引线", "喵铺消消", "弹窗清理",
+    "我的商城", "巧手烹糕", "梳丝引线", "喵铺消消", "弹窗清理", "分享奖励",
     "自愈", "系统", "未分类",
 ]
 
@@ -344,6 +344,23 @@ MODULES = [
              "min": 3, "max": 120, "default": 8},
             {"key": "gapMax", "label": "好友间隔上限(秒)", "type": "number",
              "min": 3, "max": 180, "default": 12},
+        ],
+    },
+    {
+        "id": "shareReward",
+        "name": "分享奖励",
+        "tag": "其他",
+        "group": "other",
+        "priority": 56,
+        "desc": "等级提升(4)、新花艺(6)、培育成功(7) 三条纯分享奖励自动领取："
+                "元宝+5、水滴+5、金币+1000，不需要看广告",
+        "params": [
+            {"key": "maxPerRound", "label": "单轮最多领取(条)", "type": "number",
+             "min": 1, "max": 6, "default": 2},
+            {"key": "gapMin", "label": "每条间隔下限(秒)", "type": "number",
+             "min": 5, "max": 120, "default": 15},
+            {"key": "gapMax", "label": "每条间隔上限(秒)", "type": "number",
+             "min": 5, "max": 180, "default": 20},
         ],
     },
 ]

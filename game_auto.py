@@ -62,6 +62,7 @@ import shop
 import team_orders
 import water_drops
 import frd_steal
+import share_rewards
 import welfare
 from ad_close import do_close_ads, do_close_kick, do_close_wish
 
@@ -327,6 +328,11 @@ def main() -> int:
     ap.add_argument("--frd-steal-friends", type=int, default=5, help="单次最多好友数")
     ap.add_argument("--frd-steal-gap-min", type=float, default=8.0, help="好友间隔下限秒")
     ap.add_argument("--frd-steal-gap-max", type=float, default=12.0, help="好友间隔上限秒")
+    add_bool_flag(ap, "share_reward", True,
+                  "分享奖励：等级提升/新花艺/培育成功的纯分享奖励自动领取（元宝+5 水滴+5 金币+1000）")
+    ap.add_argument("--share-reward-max", type=int, default=2, help="单轮最多领取几条分享奖励")
+    ap.add_argument("--share-reward-gap-min", type=float, default=15.0, help="分享奖励间隔下限秒")
+    ap.add_argument("--share-reward-gap-max", type=float, default=20.0, help="分享奖励间隔上限秒")
     add_bool_flag(ap, "feast", True, "巧手烹糕：控制台点「开始制作」后进活动完成小游戏")
     ap.add_argument("--feast-times", type=int, default=3,
                     help="巧手烹糕本次制作次数，0=材料用完为止")
@@ -729,6 +735,9 @@ def main() -> int:
                             acted += core.run_module("采集珍珠", pearl.do_pearls, page, args)
                         if args.frd_steal:
                             acted += core.run_module("摘取好友鲜花", frd_steal.do_steal, page, args)
+                        # 分享奖励：等级提升/新花艺/培育成功有未领的才发请求，放在轮末避免打断其它模块
+                        if getattr(args, "share_reward", True) and not args.dry_run:
+                            acted += core.run_module("分享奖励", share_rewards.do_share, page, args)
                         if args.residents:
                             acted += core.run_module("居民订单", resident_orders.do_orders, page, args)
                         if args.team:

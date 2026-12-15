@@ -124,6 +124,35 @@ AD_NORMAL_JS = """
 }
 """
 
+# 走协议领完广告奖励后，必须补上弹窗按钮回调里的收尾动作：
+# 客户端 _tap_btn_ad 成功回调是 `_isRecv = true; bucketMgr.onBucketClickEnd(); close()`。
+# 少了这三步，弹窗会一直挂着、bucketMgr.pendingClicks 永远不清零，后续点桶全部被当成 busy。
+AD_DONE_JS = """
+() => {
+  const W = document.getElementById('game-iframe').contentWindow;
+  const G = W.G;
+  const tray = G.uiMgr && G.uiMgr.curScene && G.uiMgr.curScene.getTray('dlg');
+  const mod = tray && tray.node ? tray.node.getChildByName('module_WaterWheelAdDlg') : null;
+  if (!mod || !mod.activeInHierarchy) return { ok: true, open: false };
+  const p = (mod._components || []).map(c => c._proxy).find(Boolean);
+  try { if (p) p._isRecv = true; } catch (e) {}
+  try { G.bucketMgr && G.bucketMgr.onBucketClickEnd && G.bucketMgr.onBucketClickEnd(); } catch (e) {}
+  try {
+    if (p && typeof p.close === 'function') p.close();
+    else mod.active = false;
+  } catch (e) { return { ok: false, reason: String(e) }; }
+  return { ok: true, open: !!mod.activeInHierarchy, pending: G.bucketMgr.pendingClicks };
+}
+"""
+
+
+def _close_ad_dialog(page) -> dict:
+    try:
+        return page.evaluate(AD_DONE_JS) or {}
+    except Exception as e:
+        return {"ok": False, "reason": str(e)}
+
+
 # 浏览器端没有激励视频：把 loadVideo/playVideo 模拟成功，让分享 9 的领取请求真正发到服务端
 AD_SDK_MOCK_JS = """
 () => {
@@ -342,34 +371,26 @@ def _handle_ad(page, st: dict, want_ad: bool) -> dict:
     """处理收桶触发的广告框：默认自动看广告领 30 滴，失败退回普通奖励"""
     water_before = int(st.get("water", 0))
     if want_ad:
-        mock = page.evaluate(AD_SDK_MOCK_JS) or {}
-        if mock.get("ok"):
-            r = page.evaluate(AD_WATCH_JS) or {}
-            if r.get("ok"):
-                core.ad_delay(page)      # 模拟真实广告时长，避免"秒领"被判第三方工具
-                end = time.time() + 25.0
-                last_tap = time.time()
-                retries = 0
-                while time.time() < end and not core.STOP:
-                    page.wait_for_timeout(500)
-                    a = _ad_state(page)
-                    if not a.get("open"):
-                        st2 = _state(page)
-                        gain = int(st2.get("water", 0)) - water_before
-                        core.log(f"取水：广告奖励 +{gain} 滴（当前 {st2.get('water')}）")
-                        return st2
-                    # 有些版本广告回调后按钮需要再点一次才会结算，隔几秒补点
-                    if retries < 2 and time.time() - last_tap >= 6:
-                        retries += 1
-                        last_tap = time.time()
-                        page.evaluate(AD_SDK_MOCK_JS)
-                        page.evaluate(AD_WATCH_JS)
-                core.log("取水：广告领取超时，改领普通奖励")
+        # 走「建单 → 广告时长 → 领取」协议：弹窗里那个按钮最终也调 UT.share(9)，
+        # 而 UT.share 的内部标记卡死后会永久静默无操作
+        ar = core.ad_share(page, 9)
+        if ar.get("ok"):
+            end = time.time() + 15.0
+            while time.time() < end and not core.STOP:
+                page.wait_for_timeout(500)
+                st2 = _state(page)
+                if int(st2.get("water", 0)) > water_before:
+                    gain = int(st2.get("water", 0)) - water_before
+                    core.log(f"取水：广告奖励 +{gain} 滴（当前 {st2.get('water')}）")
+                    _close_ad_dialog(page)      # 补回调：清 pending、关弹窗
+                    return _state(page)
+            core.log("取水：广告奖励未到账，改领普通奖励")
         else:
-            core.log(f"取水：广告接口不可用（{mock.get('reason') or '未知'}），改领普通奖励")
+            core.log(f"取水：广告领奖未生效（{ar.get('reason') or '未知'}），改领普通奖励")
     r = page.evaluate(AD_NORMAL_JS) or {}
     if not r.get("ok"):
         core.log(f"取水：普通领取失败：{r.get('reason') or '无法触发'}")
+        _close_ad_dialog(page)              # 弹窗卡着也要收尾，否则 pending 一直不清零
         return _state(page)
     end = time.time() + 12.0
     while time.time() < end and not core.STOP:
@@ -381,6 +402,7 @@ def _handle_ad(page, st: dict, want_ad: bool) -> dict:
             core.log(f"取水：水桶奖励 +{gain} 滴（当前 {st2.get('water')}）")
             return st2
     core.log("取水：普通领取超时")
+    _close_ad_dialog(page)
     return _state(page)
 
 
@@ -405,7 +427,13 @@ def ensure_water(page, dry: int, args=None) -> dict:
     core.log(f"取水：需要 {need} 滴（缺水 {dry} 块，当前水滴 {water}），开始收取水桶…")
     clicks = 0
     limit_note = ""
+    pending_since = 0.0             # pendingClicks 迟迟不归零 = 点击回包丢了
+    deadline = time.time() + 300    # 单次收桶总时长上限，避免卡死整轮主循环
     while not core.STOP:
+        if time.time() > deadline:
+            limit_note = "收桶超时"
+            core.log("取水：收桶超过 5 分钟仍未完成，本轮中止（剩余缺口下轮再补）")
+            break
         st = _state(page)
         if not st.get("ok"):
             break
@@ -416,8 +444,16 @@ def ensure_water(page, dry: int, args=None) -> dict:
             st = _handle_ad(page, st, want_ad)
             continue
         if int(st.get("pending", 0)) > 0:
+            # 点桶后服务端回包丢了的话 pendingClicks 永远不清零，这里必须限时退出
+            if not pending_since:
+                pending_since = time.time()
+            elif time.time() - pending_since > 20:
+                limit_note = "点击回包超时"
+                core.log("取水：水桶点击回包超时（pending 停留 20 秒），本轮中止")
+                break
             page.wait_for_timeout(500)
             continue
+        pending_since = 0.0
         if int(st.get("bucketToday", 0)) >= int(st.get("bucketDayCap", 60)):
             limit_note = "今日收桶已达上限"
             core.log(f"取水：今日已收 {st.get('bucketToday')} 桶，达到每日上限，剩余缺口下轮再补")
@@ -496,7 +532,13 @@ def collect_buckets(page, args=None) -> dict:
              f"地图 {st.get('buckets')} 个）")
     clicks = 0
     limit_note = ""
+    pending_since = 0.0
+    deadline = time.time() + 300
     while not core.STOP:
+        if time.time() > deadline:
+            limit_note = "收桶超时"
+            core.log("手动收桶：收桶超过 5 分钟仍未完成，本轮中止")
+            break
         st = _state(page)
         if not st.get("ok"):
             break
@@ -504,8 +546,15 @@ def collect_buckets(page, args=None) -> dict:
             st = _handle_ad(page, st, want_ad)
             continue
         if int(st.get("pending", 0)) > 0:
+            if not pending_since:
+                pending_since = time.time()
+            elif time.time() - pending_since > 20:
+                limit_note = "点击回包超时"
+                core.log("手动收桶：水桶点击回包超时（pending 停留 20 秒），本轮中止")
+                break
             page.wait_for_timeout(500)
             continue
+        pending_since = 0.0
         if int(st.get("bucketToday", 0)) >= int(st.get("bucketDayCap", 60)):
             limit_note = "今日收桶已达上限"
             core.log(f"手动收桶：今日已收 {st.get('bucketToday')} 桶，达到每日上限")

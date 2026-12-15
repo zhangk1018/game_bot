@@ -119,7 +119,7 @@ _last_free_ts = 0.0
 
 # 「全部加速（看广告）」限流：游戏本身每天只有少数几次，狂点会被判第三方工具
 RIPEN_AD_DAILY_MAX = 6
-RIPEN_AD_GAP_SEC = 600.0
+RIPEN_AD_GAP_SEC = 60.0     # 两次之间至少间隔 60 秒（与人工连续使用全熟卡的节奏一致）
 _ripen_ad = {"date": "", "count": 0, "last": 0.0}
 
 
@@ -1013,25 +1013,19 @@ def ripen_all(page, mode: str = "all") -> dict:
             mode = "card"
             label = "加速（批量用卡）"
         elif _ripen_ad["count"] > 0 and time.time() - _ripen_ad["last"] < RIPEN_AD_GAP_SEC:
-            core.log(f"立即成熟：距上次看广告加速不足 {int(RIPEN_AD_GAP_SEC // 60)} 分钟，本轮跳过")
+            core.log(f"立即成熟：距上次看广告加速不足 {int(RIPEN_AD_GAP_SEC)} 秒，本轮跳过")
             return {"ok": False, "reason": "ad-gap"}
         else:
             _ripen_ad.update(count=_ripen_ad["count"] + 1, last=time.time())
     core.log(f"立即成熟：{label}，目标 {len(planted)} 块生长中鲜花"
              + (f"（跳过 {len(dry)} 块未浇水种子）" if dry else "") + "…")
     if mode == "all":
-        # 浏览器端没有激励视频：先把 SDK 的 loadVideo/playVideo 模拟成功，
-        # 让 share(3) 真正走到服务端，拿到每日 6 次的免费全部加速
-        try:
-            from resident_orders import AD_SDK_MOCK_JS
-            mock = page.evaluate(AD_SDK_MOCK_JS) or {}
-        except Exception as e:
-            mock = {"ok": False, "reason": repr(e)}
-        if not mock.get("ok"):
-            core.log(f"立即成熟失败：广告接口不可用（{mock.get('reason') or '未知原因'}）")
-            return {"ok": False, "reason": "ad-unavailable"}
-        core.ad_delay(page)          # 先模拟看完广告，再领「全部加速」，否则花熟了还在等广告
-        res = page.evaluate(RIPEN_AD_JS) or {}
+        # 走「建单 → 广告时长 → 领取」协议：UT.share 内部标记一旦卡住会永久静默无操作
+        ar = core.ad_share(page, 3)
+        if not ar.get("ok"):
+            core.log(f"立即成熟失败：广告领奖未生效（{ar.get('reason') or '未知原因'}）")
+            return {"ok": False, "reason": ar.get("reason") or "ad-unavailable"}
+        res = {"ok": True}
     else:
         res = page.evaluate(RIPEN_BATCH_JS, [x["landId"] for x in planted]) or {}
     if not res.get("ok"):
@@ -1281,10 +1275,12 @@ def should_return_home() -> bool:
     return bool(_due_at) and now >= _due_at + AWAY_GRACE_SEC
 
 
-def compute_harvest_due(lands: list[dict]) -> float:
-    """推算下一块鲜花成熟、可以收获的时间（unix 秒；没有待收/生长中的花返回 0）
+def compute_harvest_due(lands: list[dict], limit: int = 0) -> float:
+    """推算下一次需要回主场景处理鲜花的时间（unix 秒；没有待收/生长中的花返回 0）
 
-    只依据鲜花自身的成熟时间，与其它页签/控制台的轮询间隔无关。
+    limit > 0 时把唤醒点提前到「进入免费加速窗口」的那一刻：
+    花朵剩余时间 ≤ limit 就可以免费加速成熟，提前唤醒能立刻加速→收获，
+    不用等下一个轮询 tick 碰运气。limit=0（关闭免费加速）时仍按成熟时间唤醒。
     """
     now = time.time()
     due = 0.0
@@ -1295,7 +1291,10 @@ def compute_harvest_due(lands: list[dict]) -> float:
         if st == 3:
             return now
         if st == 2 and left is not None:
-            t = now + max(0.0, float(left))
+            left = max(0.0, float(left))
+            if limit and limit > 0:
+                left = max(0.0, left - float(limit))     # 提前到免费加速窗口开启
+            t = now + left
             if not due or t < due:
                 due = t
     return due
@@ -1687,15 +1686,16 @@ def run(page, args) -> tuple[int, int, int, bool]:
         return 0, 0, 0, False
 
     lands = data["lands"]
-    _due_at = compute_due(lands, getattr(args, "free_speedup", FREE_SPEEDUP_SEC))
-    _harvest_due_at = compute_harvest_due(lands)
+    limit = getattr(args, "free_speedup", FREE_SPEEDUP_SEC)
+    _due_at = compute_due(lands, limit)
+    # 免费加速窗口也作为唤醒点：剩余 ≤limit 时立刻回来加速，不靠轮询碰运气
+    _harvest_due_at = compute_harvest_due(lands, limit)
     _save_due()
     write_land_total(len(lands))
     sync_speed_state(page)
     _prune_race_lands(lands, _race_lands)
 
     # 0) 免费加速：倒计时进入免费窗口的地块直接加速成熟，紧接着本轮的收获就会收掉
-    limit = getattr(args, "free_speedup", FREE_SPEEDUP_SEC)
     sped = [] if args.dry_run else free_speedup(page, lands, limit)
     if sped:
         lands = wait_matured(page, sped)

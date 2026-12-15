@@ -145,20 +145,158 @@ DEDUPE_HOME_JS = """
 
 PLAY_STATE_JS = """
 () => {
-  const f = document.getElementById('game-iframe');
-  if (!f || !f.contentWindow || !f.contentWindow.cc) return { iframe: !!f, cc: false, g: false };
-  const cc = f.contentWindow.cc;
-  const shell = cc.find('Canvas/root/safeRoot/uiStage/contentSceneShell');
-  const home = cc.find('Canvas/root/safeRoot/uiStage/contentSceneShell/PHomeScene');
-  const disp = 'Canvas/root/safeRoot/uiStage/contentSceneShell/contentScene/tray_display/';
-  const enter = cc.find(disp + 'module_IndexEnter');
-  const loading = cc.find(disp + 'module_IndexLoading');
-  // shell=false 表示还停在预加载画面（游戏场景根都没建出来），用于判定加载卡死
-  // g=false 表示引擎已加载但游戏主逻辑没初始化（冷启动常见），只能重载页面才能救
-  return { iframe: true, cc: true, g: !!f.contentWindow.G, shell: !!shell, home: !!home,
-           enter: !!enter, loading: !!loading };
+  // 不同系统/浏览器版本下小程序的 iframe id 与引擎挂载点可能不同：
+  // 先按 id 找，找不到再从所有 iframe 里挑一个能读到 cc/G 的；
+  // 任何一步失败都把原因写进 err，避免外层只能看到「未进主界面」这种笼统结论。
+  let f = null;
+  const frames = [];
+  try {
+    const list = Array.from(document.querySelectorAll('iframe'));
+    for (const x of list) frames.push({ id: x.id || '', src: String(x.src || '').slice(0, 120) });
+    f = document.getElementById('game-iframe') || null;
+    if (!f) {
+      f = list.find(x => {
+        try { const w = x.contentWindow; return !!(w && (w.cc || w.G)); } catch (e) { return false; }
+      }) || null;
+    }
+  } catch (e) { return { iframe: false, cc: false, g: false, err: 'scan:' + e.message, frames: frames }; }
+  if (!f) return { iframe: false, cc: false, g: false, err: 'no-iframe', frames: frames };
+
+  let cw = null;
+  try { cw = f.contentWindow; } catch (e) { return { iframe: true, cc: false, g: false, err: 'window:' + e.message, frames: frames }; }
+  if (!cw) return { iframe: true, cc: false, g: false, err: 'no-window', frames: frames };
+  if (!cw.cc) return { iframe: true, cc: false, g: false, err: 'no-cc', frames: frames };
+
+  try {
+    const cc = cw.cc;
+    const shell = cc.find('Canvas/root/safeRoot/uiStage/contentSceneShell');
+    const home = cc.find('Canvas/root/safeRoot/uiStage/contentSceneShell/PHomeScene');
+    const disp = 'Canvas/root/safeRoot/uiStage/contentSceneShell/contentScene/tray_display/';
+    const enter = cc.find(disp + 'module_IndexEnter');
+    const loading = cc.find(disp + 'module_IndexLoading');
+    // shell=false 表示还停在预加载画面（游戏场景根都没建出来），用于判定加载卡死
+    // g=false 表示引擎已加载但游戏主逻辑没初始化（冷启动常见），只能重载页面才能救
+    return { iframe: true, cc: true, g: !!cw.G, shell: !!shell, home: !!home,
+             enter: !!enter, loading: !!loading, frames: frames };
+  } catch (e) {
+    return { iframe: true, cc: true, g: !!cw.G, err: 'find:' + e.message, frames: frames };
+  }
 }
 """
+
+# 平台有两种页面结构：
+#   1) 常规版：游戏挂在 <iframe id="game-iframe" src=".../gameIframe">，window.cc 直接可读；
+#   2) /web/ 版（支付宝 PC 游戏渲染器）：外层 iframe 没有 id，游戏引擎嵌在 /web/ 包装页
+#      下面更深的 render 子帧里，只能从顶层页面逐层 contentWindow 摸下去。
+# 这里统一做一层「取游戏窗口」的桥：页面内先按 id 找，找不到就递归遍历所有 window，
+# 挑第一个能读到 cc 的，返回一个带 contentWindow / getBoundingClientRect 的句柄，
+# 让所有模块里写死的 document.getElementById('game-iframe').contentWindow 都不必改。
+GAME_FRAME_JS = """
+(() => {
+  if (window.__gkIframe) return;
+  const MAXD = 6;
+  const native = () => document.getElementById('game-iframe');
+
+  const findWin = (w, d) => {
+    if (!w || d > MAXD) return null;
+    try { if (w.cc) return w; } catch (e) {}
+    let n = 0;
+    try { n = w.frames.length; } catch (e) { return null; }
+    for (let i = 0; i < n; i++) {
+      let cw = null;
+      try { cw = w.frames[i]; } catch (e) { continue; }
+      const hit = findWin(cw, d + 1);
+      if (hit) return hit;
+    }
+    return null;
+  };
+
+  let host = null, win = null, scanned = 0;
+
+  const resolve = () => {
+    const el = native();
+    if (el) {
+      let w = null;
+      try { w = el.contentWindow; } catch (e) {}
+      try { if (w && w.cc) { host = el; win = w; window.__gkHost = null; return true; } } catch (e) {}
+    }
+    try { if (win && win.cc) return true; } catch (e) { win = null; }
+    const now = Date.now();
+    // 游戏包还在下载时扫不到，节流避免每次取窗口都全量遍历
+    if (now - scanned < 4000) return false;
+    scanned = now;
+    for (const el2 of Array.from(document.querySelectorAll('iframe'))) {
+      let w = null;
+      try { w = el2.contentWindow; } catch (e) { continue; }
+      const hit = findWin(w, 0);
+      if (hit) { host = el2; win = hit; window.__gkHost = el2; return true; }
+    }
+    host = null; win = null; window.__gkHost = null;
+    return false;
+  };
+
+  window.__gkIframe = () => {
+    if (!resolve()) return null;
+    if (host === native()) return null;   // 原生可用时交回原生元素，保持原有行为
+    const h = host, w = win;
+    return {
+      id: 'game-iframe',
+      contentWindow: w,
+      getBoundingClientRect: () => h.getBoundingClientRect(),
+      get clientWidth() { return h.clientWidth; },
+      get clientHeight() { return h.clientHeight; },
+      get offsetWidth() { return h.offsetWidth; },
+      get offsetHeight() { return h.offsetHeight; },
+      get src() { return h.src; },
+      style: h.style
+    };
+  };
+})();
+"""
+
+_FRAME_REF = "document.getElementById('game-iframe')"
+_FRAME_REF_SAFE = ("((window.__gkIframe && window.__gkIframe()) || "
+                   "document.getElementById('game-iframe'))")
+
+
+def _rewrite_js(expr):
+    """把注入脚本里的 iframe 取法改成「先问桥、再退回原生 id」"""
+    if isinstance(expr, str) and _FRAME_REF in expr:
+        return expr.replace(_FRAME_REF, _FRAME_REF_SAFE)
+    return expr
+
+
+def attach(page):
+    """给游戏页挂上取窗口的桥（页面重载后由 init script 自动续上）"""
+    if getattr(page, "_gkAttached", False):
+        return page
+    try:
+        page.add_init_script(GAME_FRAME_JS)
+    except Exception:
+        pass
+    try:
+        page.evaluate(GAME_FRAME_JS)
+    except Exception:
+        pass
+    for name in ("evaluate", "evaluate_handle"):
+        orig = getattr(page, name, None)
+        if orig is None:
+            continue
+
+        def wrapper(expression, *a, __orig=orig, **kw):
+            return __orig(_rewrite_js(expression), *a, **kw)
+
+        try:
+            setattr(page, name, wrapper)
+        except Exception:
+            # 打不了补丁就只保留 init script：行为回到旧版，不影响其它逻辑
+            return page
+    try:
+        page._gkAttached = True
+    except Exception:
+        pass
+    return page
+
 
 NET_DOWN_JS = """
 () => {
@@ -335,6 +473,7 @@ _MODULE_BY_FILE = {
     "welfare.py": "福利宝箱",
     "shop.py": "我的商城",
     "feast.py": "巧手烹糕",
+    "share_rewards.py": "分享奖励",
     "ad_close.py": "弹窗清理",
     "meow_shop.py": "喵铺消消",
     "spool_auto.py": "梳丝引线",
@@ -546,6 +685,146 @@ def check_ban(page) -> str:
         return ""
 
 
+# ===== 广告领奖链路：建单 → 模拟观看 → 领取 =====
+# 旧客户端：不用 UT.share：它内部有个「分享进行中」的闭包标记，一旦某次流程被中断
+# （例如广告播放中途点了停止），标记永久为真，之后所有 UT.share 调用都会静默无操作、
+# 连回调都不触发。直接走 shareMgr 的建单 + 领取协议可绕开这个卡死的标记。
+# 新客户端（2026-12-15 热更后）：shareMgr 只剩 netShare/netAfterShare，
+# createShareVideoOrder/getShareVideoOrderCipher 已移除，改走 UT.share：
+# 调用方已注入的 SDK mock 让 loadVideo/playVideo 直接成功，游戏随后自己请求
+# gs.usr.share 领取（ext 原样透传 id/opType）。
+AD_SHARE_ORDER_JS = """
+([shareId, opType, extra]) => new Promise((resolve) => {
+  const W = document.getElementById('game-iframe').contentWindow, G = W.G;
+  const sm = G && G.shareMgr;
+  if (!sm) return resolve(JSON.stringify({ ok: false, reason: 'shareMgr 不可用' }));
+  if (typeof sm.createShareVideoOrder !== 'function'
+      || typeof sm.getShareVideoOrderCipher !== 'function') {
+    return resolve(JSON.stringify({ ok: false, fallback: 'ut' }));
+  }
+  const em = (e) => {
+    if (!e) return '未知错误';
+    if (typeof e === 'string') return e;
+    if (e.msg) return String(e.msg);
+    if (e.message) return String(e.message);
+    try { return Object.keys(e).map(k => k + '=' + String(e[k])).join(','); } catch (_) { return String(e); }
+  };
+  const ext = Object.assign({}, extra || {}, { shareId: shareId, opType: opType });
+  W.__adShareExt = ext;
+  let done = false;
+  const finish = (v) => { if (!done) { done = true; resolve(JSON.stringify(v)); } };
+  setTimeout(() => finish({ ok: false, reason: '建单超时' }), 12000);
+  try {
+    sm.createShareVideoOrder(ext, (r) => {
+      try {
+        ext.cipher = sm.getShareVideoOrderCipher(r) || '';
+        finish({ ok: !!ext.cipher, cipherLen: ext.cipher.length });
+      } catch (e) { finish({ ok: false, reason: String(e) }); }
+    }, (e) => finish({ ok: false, reason: em(e) }));
+  } catch (e) { finish({ ok: false, reason: String(e) }); }
+})
+"""
+
+AD_SHARE_CLAIM_JS = """
+([shareId, opType]) => new Promise((resolve) => {
+  const W = document.getElementById('game-iframe').contentWindow, G = W.G;
+  const sm = G && G.shareMgr;
+  if (!sm) return resolve(JSON.stringify({ ok: false, reason: 'shareMgr 不可用' }));
+  const em = (e) => {
+    if (!e) return '未知错误';
+    if (typeof e === 'string') return e;
+    if (e.msg) return String(e.msg);
+    if (e.message) return String(e.message);
+    try { return Object.keys(e).map(k => k + '=' + String(e[k])).join(','); } catch (_) { return String(e); }
+  };
+  const ext = W.__adShareExt || { shareId: shareId, opType: opType };
+  let done = false;
+  const finish = (v) => { if (!done) { done = true; resolve(JSON.stringify(v)); } };
+  setTimeout(() => finish({ ok: false, reason: '领取超时' }), 12000);
+  try {
+    sm.netShare(shareId, ext,
+      (r) => finish({ ok: true, keys: Object.keys(r || {}) }),
+      (e) => finish({ ok: false, reason: em(e) }));
+  } catch (e) { finish({ ok: false, reason: String(e) }); }
+})
+"""
+
+
+AD_SHARE_UT_JS = """
+([shareId, opType, extra]) => new Promise((resolve) => {
+  const W = document.getElementById('game-iframe').contentWindow, G = W.G;
+  const em = (e) => {
+    if (!e) return '未知错误';
+    if (typeof e === 'string') return e;
+    if (e.msg) return String(e.msg);
+    if (e.message) return String(e.message);
+    try { return Object.keys(e).map(k => k + '=' + String(e[k])).join(','); } catch (_) { return String(e); }
+  };
+  if (!G || !G.UT || typeof G.UT.share !== 'function') {
+    return resolve(JSON.stringify({ ok: false, reason: 'UT.share 不可用' }));
+  }
+  // 浏览器端没有激励视频：把 SDK 的 loadVideo/playVideo 模拟成功，UT.share 才会走到领取。
+  // 各调用方可能已自己注入 mock，这里按「只包一层」的方式兜底，重复调用不会叠加。
+  const sdk = G.sdk;
+  if (sdk && typeof sdk.run === 'function') {
+    if (!W.__adShareSdkOrig) W.__adShareSdkOrig = sdk.run;
+    if (!W.__adShareSdkMock) {
+      W.__adShareSdkMock = function (name, o, cb) {
+        if (name === 'loadVideo' || name === 'playVideo') {
+          setTimeout(() => { try { cb && cb(null, {}); } catch (e) {} }, 300);
+          return;
+        }
+        return W.__adShareSdkOrig.apply(this, arguments);
+      };
+    }
+    if (sdk.run !== W.__adShareSdkMock) sdk.run = W.__adShareSdkMock;
+  }
+  const opt = Object.assign({}, extra || {}, { opType: opType });
+  let done = false;
+  const finish = (v) => { if (!done) { done = true; resolve(JSON.stringify(v)); } };
+  // loadVideo/playVideo 由调用方预先注入的 SDK mock 直接回调成功，正常 1 秒内领取完成；
+  // 留足「等待重连领取」的余量，超时按失败处理，避免卡住整轮挂机。
+  setTimeout(() => finish({ ok: false, reason: '领取超时' }), 25000);
+  try {
+    G.UT.share(shareId, opt,
+      () => finish({ ok: true }),
+      null,
+      (e) => finish({ ok: false, reason: em(e) }));
+  } catch (e) { finish({ ok: false, reason: String(e) }); }
+})
+"""
+
+
+def ad_share(page, share_id, op_type=1, delay=True, extra=None) -> dict:
+    """完整广告领奖：建单 → 模拟广告时长（15~20 秒）→ 领取，返回 {ok, reason}
+
+    extra 用于补充建单 ext：商城礼包（shareId=8）要求带 `id`（c_shop_giftbag 的 shopId），
+    否则服务端回「配置错误」。
+    """
+    r = json.loads(page.evaluate(AD_SHARE_ORDER_JS, [share_id, op_type, extra or {}]) or "{}")
+    if r.get("fallback") == "ut":
+        # 新客户端没有建单接口：交给游戏自己的 UT.share（loadVideo/playVideo mock → gs.usr.share）
+        _wait_ut_share_gap(page)
+        return json.loads(page.evaluate(
+            AD_SHARE_UT_JS, [share_id, op_type, extra or {}]) or "{}")
+    if not r.get("ok"):
+        return {"ok": False, "reason": r.get("reason") or "建单失败"}
+    if delay:
+        ad_delay(page)
+    return json.loads(page.evaluate(AD_SHARE_CLAIM_JS, [share_id, op_type]) or "{}")
+
+
+_UT_SHARE_AT = 0.0   # 上次 UT.share 发起时间：游戏内有 1 秒并发保护，太近会被静默丢弃
+
+
+def _wait_ut_share_gap(page) -> None:
+    global _UT_SHARE_AT
+    gap = 1.2 - (time.time() - _UT_SHARE_AT)
+    if gap > 0:
+        page.wait_for_timeout(int(gap * 1000))
+    _UT_SHARE_AT = time.time()
+
+
 def ensure_console_tab(ctx) -> None:
     """补开控制台标签页：Chrome 重启后原来的 localhost:8642 标签页不会保留。
 
@@ -587,6 +866,7 @@ def connect():
             pages[0].bring_to_front()
         except Exception:
             pass
+        attach(pages[0])
         return pw, browser, pages[0]
     except Exception:
         # 连接失败必须回收 playwright，否则下次 start() 会报 asyncio loop 错误
@@ -746,6 +1026,9 @@ def click_fullscreen(page, quiet: bool = False) -> bool:
         return False
     try:
         iframe_el = page.query_selector("#game-iframe")
+        if iframe_el is None:
+            # /web/ 版没有 #game-iframe：桥里记下的顶层承载 iframe 同样能接点击坐标
+            iframe_el = page.evaluate_handle("() => window.__gkHost || null").as_element()
         if iframe_el:
             iframe_el.click(position={"x": float(pos["x"]), "y": float(pos["y"])})
         else:
@@ -831,11 +1114,18 @@ def boot_wait_home(sess, page, wait_sec: float = DETACH_WAIT_SEC,
     探测到「进入界面且未在加载」时立刻交回调用方（该点「开始游戏」就点），不再空等。
     返回已进入主场景的 page；需要走正常启动流程时返回 None。
     """
+    _logged = {"err": False, "frames": False}
+
     def probe(p):
         try:
-            return p.evaluate(PLAY_STATE_JS) or {}
-        except Exception:
-            return {}
+            st = p.evaluate(PLAY_STATE_JS) or {}
+        except Exception as e:
+            st = {"err": repr(e)}
+        # 探测失败要能在日志里看到原因，否则只有「未进主界面」没法定位
+        if st.get("err") and not _logged["err"]:
+            _logged["err"] = True
+            log(f"页面探测异常：{st.get('err')}；iframe={st.get('frames')}", mod="启动")
+        return st
 
     st = probe(page)
     if st.get("home"):
@@ -867,6 +1157,9 @@ def boot_wait_home(sess, page, wait_sec: float = DETACH_WAIT_SEC,
             log("游戏已到进入界面，交回启动流程点「开始游戏」", mod="启动")
             return None
     log(f"等待 {tries} 次（{wait_sec:.0f}s/次）仍未进主界面，转正常启动流程", mod="启动")
+    if not _logged["frames"]:
+        _logged["frames"] = True
+        log(f"启动探测详细状态：{st}", mod="启动")
     return None
 
 
@@ -1007,17 +1300,20 @@ def ad_delay(page=None, lo: float = AD_DELAY_MIN, hi: float = AD_DELAY_MAX) -> f
     """
     sec = random.uniform(lo, hi)
     log(f"广告播放模拟：等待 {sec:.1f}s（模拟真实激励视频）", mod="广告")
-    end = time.time() + sec
+    # 计时从日志之后开始：写日志本身有近 1 秒 IO，不能算进广告时长
+    t0 = time.time()
+    end = t0 + sec
     while not STOP and time.time() < end:
+        left = end - time.time()
         if page is not None:
             try:
-                page.wait_for_timeout(500)
+                page.wait_for_timeout(max(1, min(250, int(left * 1000))))
                 continue
             except Exception:
                 page = None      # 页面已失效：退回纯等待，别把广告流程拖挂
                 continue
-        sleep(0.5)
-    return sec
+        sleep(max(0.01, min(0.25, left)))
+    return time.time() - t0
 
 
 def connect_with_retry(sess: Session, retry: float = 2.0):

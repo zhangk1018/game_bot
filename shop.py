@@ -171,8 +171,9 @@ def poll_state(page) -> None:
             claims = list(prev.get("claims") or [])
             claims.append({"at": time.strftime("%Y-%m-%d %H:%M:%S"), "gain": gain,
                            "kind": "manual", "count": has_buy - prev_buy})
-            _write_state({"today_date": today, "today_gain": today_gain,
+            _write_state({"ok": True, "today_date": today, "today_gain": today_gain,
                           "total_gain": total_gain, "last_gain": gain,
+                          "last_ok_at": time.time(), "last_error": "",
                           "claims": claims[-50:], "hasBuy": has_buy,
                           "buyLimit": limit, "yuanbao": yuanbao})
             core.log(f"免费元宝礼包：补记看广告元宝 +{gain}（今日 +{today_gain}）")
@@ -226,46 +227,11 @@ def claim(page) -> dict:
     share_id = int(info.get("shareId") or SHARE_ID)
     before = int(info.get("yuanbao") or 0)
     core.log(f"免费元宝礼包：发起看广告领取（今日 {has_buy}/{limit or '?'}）…")
-    res = page.evaluate(AD_JS, [share_id, SHOP_ID]) or {}
-    if not res.get("ok"):
-        msg = res.get("reason") or "无法触发广告"
-        core.log(f"免费元宝礼包：领取失败：{msg}")
-        _write_state({"ok": False, "last_error": msg, "hasBuy": has_buy,
-                      "buyLimit": limit, "yuanbao": before})
-        return {"ok": False, "error": msg}
-
-    core.ad_delay(page)              # 模拟真实广告时长
-    end = time.time() + 30
-    start = time.time()
-    st = {}
-    continue_clicked = False
-    retried = False
-    while time.time() < end and not core.STOP:
-        page.wait_for_timeout(400)
-        st = page.evaluate(STATUS_JS) or {}
-        if st.get("done"):
-            break
-        elapsed = time.time() - start
-        if elapsed >= 1.2 and not continue_clicked:
-            cont = page.evaluate(AD_CARD_CONTINUE_JS) or {}
-            if cont.get("clicked"):
-                continue_clicked = True
-                core.log("免费元宝礼包：广告卡提示已点「继续观看」")
-        # 游戏内 UT.share 有 1 秒并发保护，没回调时补发一次
-        if elapsed >= 2.4 and not retried:
-            retried = True
-            again = page.evaluate(AD_JS, [share_id, SHOP_ID]) or {}
-            if again.get("ok"):
-                core.log("免费元宝礼包：广告未回调，重新发起一次")
-
-    if not st.get("done"):
-        msg = "等待广告回包超时"
-        core.log(f"免费元宝礼包：{msg}")
-        _write_state({"ok": False, "last_error": msg, "hasBuy": has_buy,
-                      "buyLimit": limit, "yuanbao": before})
-        return {"ok": False, "error": msg}
-    if not st.get("ok"):
-        msg = st.get("err") or "广告未完成"
+    # 走「建单 → 广告时长 → 领取」协议：UT.share 的内部标记卡死后会永久静默无操作
+    # ext 必须带 id=shopId（客户端原样透传给服务端，缺了会回「配置错误」）
+    ar = core.ad_share(page, share_id, extra={"id": SHOP_ID})
+    if not ar.get("ok"):
+        msg = ar.get("reason") or "广告未完成"
         core.log(f"免费元宝礼包：领取失败：{msg}")
         _write_state({"ok": False, "last_error": msg, "hasBuy": has_buy,
                       "buyLimit": limit, "yuanbao": before})

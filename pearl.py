@@ -472,38 +472,10 @@ def poll_free_state(page) -> None:
 def _claim_once(page) -> dict:
     """看一次广告领珍珠；返回 {ok, gain, err}"""
     before = int((read_free(page) or {}).get("pearl") or 0)
-    res = page.evaluate(FREE_AD_JS) or {}
-    if not res.get("ok"):
-        return {"ok": False, "err": res.get("reason") or "无法触发广告"}
-    end = time.time() + 30
-    start = time.time()
-    st = {}
-    continue_clicked = False
-    retried = False
-    while time.time() < end and not core.STOP:
-        page.wait_for_timeout(400)
-        st = page.evaluate(FREE_STATUS_JS) or {}
-        if st.get("done"):
-            break
-        elapsed = time.time() - start
-        if elapsed >= 1.2 and not continue_clicked:
-            try:
-                from resident_orders import AD_CARD_CONTINUE_JS
-                cont = page.evaluate(AD_CARD_CONTINUE_JS) or {}
-                if cont.get("clicked"):
-                    continue_clicked = True
-                    core.log("免费珍珠：广告卡提示已点「继续观看」")
-            except Exception:
-                pass
-        # 游戏内 UT.share 有 1 秒并发保护，没回调时补发一次
-        if elapsed >= 2.4 and not retried:
-            retried = True
-            if (page.evaluate(FREE_AD_JS) or {}).get("ok"):
-                core.log("免费珍珠：广告未回调，重新发起一次")
-    if not st.get("done"):
-        return {"ok": False, "err": "等待广告回包超时"}
-    if not st.get("ok"):
-        return {"ok": False, "err": st.get("err") or "广告未完成"}
+    # 走「建单 → 广告时长 → 领取」协议：UT.share 的内部标记卡死后会永久静默无操作
+    ar = core.ad_share(page, 10)
+    if not ar.get("ok"):
+        return {"ok": False, "err": ar.get("reason") or "广告未完成"}
     core.note_rqst(True)
     # 奖励由服务端下发，余额可能晚一点到账：最多等 5 秒
     deadline = time.time() + 5

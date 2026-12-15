@@ -4,32 +4,23 @@
   "budget": 10000,
   "total_spent": 27300,
   "done_today": true,
-  "hits": [
-    {
-      "at": "2026-12-14 15:37:14",
-      "item": 1002,
-      "name": "花坊币",
-      "count": 360,
-      "draws": 10
-    }
-  ],
+  "hits": [],
   "last_gains": {
-    "1": 10,
-    "1002": 360,
-    "1406": 1,
-    "1414": 1,
-    "1420": 2,
+    "1405": 1,
+    "1413": 1,
+    "1417": 15,
+    "1426": 1,
     "1427": 1,
-    "1429": 1,
-    "1430": 1
+    "1428": 15,
+    "1433": 4
   },
   "last_error": "",
-  "smallDrawCnt": 8,
-  "updated_at": "2026-12-14 15:37:14",
+  "smallDrawCnt": 0,
+  "updated_at": "2026-12-15 09:45:20",
   "budget_log_date": "2026-11-25",
   "active": false,
-  "spent": 2000,
-  "drawn": 20,
-  "stop_reason": "hit",
-  "started_at": "2026-12-14 15:37:13"
+  "spent": 10000,
+  "drawn": 100,
+  "stop_reason": "budget",
+  "started_at": "2026-12-15 09:45:07"
 }

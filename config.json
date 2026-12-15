@@ -13,53 +13,53 @@
     "garden": {
       "enabled": true,
       "mode": "stock",
-      "plant_under": 3400,
+      "plant_under": 3500,
       "layout": [
         {
-          "quality": "华品",
-          "name": "粉冠",
-          "plots": 16
+          "quality": "珍品",
+          "name": "香槟玫瑰",
+          "plots": 12
         },
         {
           "quality": "珍品",
-          "name": "夕岚蔷薇花",
-          "plots": 32
+          "name": "焰绯海葵",
+          "plots": 12
+        },
+        {
+          "quality": "珍品",
+          "name": "碧落月见草",
+          "plots": 12
         },
         {
           "quality": "珍品",
           "name": "轮生冬青",
+          "plots": 12
+        },
+        {
+          "quality": "珍品",
+          "name": "夕岚蔷薇花",
           "plots": 8
         },
         {
           "quality": "珍品",
-          "name": "浅黄绿绒蒿",
+          "name": "绀紫飞燕草",
           "plots": 8
         },
         {
-          "quality": "",
+          "quality": "珍品",
           "name": "",
           "plots": 0
         },
         {
-          "quality": "",
-          "name": "",
-          "plots": 0
-        },
-        {
-          "quality": "",
-          "name": "",
-          "plots": 0
-        },
-        {
-          "quality": "",
+          "quality": "珍品",
           "name": "",
           "plots": 0
         }
       ],
       "default_mode": "empty",
-      "default_quality": "凡品",
-      "default_name": "紫罗兰",
-      "water": true,
+      "default_quality": "华品",
+      "default_name": "琵琶弦韵",
+      "water": false,
       "free_speedup": true
     },
     "shop": {
@@ -139,11 +139,17 @@
       "enabled": true
     },
     "frdSteal": {
-      "enabled": false,
+      "enabled": true,
       "landsPerFriend": 10,
       "maxFriends": 5,
       "gapMin": 8,
       "gapMax": 12
+    },
+    "shareReward": {
+      "enabled": false,
+      "maxPerRound": 2,
+      "gapMin": 15,
+      "gapMax": 20
     }
   }
 }

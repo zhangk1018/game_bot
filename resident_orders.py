@@ -438,43 +438,14 @@ def _try_ad(page, key: str, box_id=None):
     _LAST_SHARE_AT = time.time()
     # 普通居民单广告可能同时发放元宝，记下领取前的余额
     yb_before = int(page.evaluate(YB_JS) or 0) if key == "normal" else 0
-    r = page.evaluate(RESIDENT_AD_JS, [key, box_id or 0]) or {}
-    if not r.get("ok"):
-        core.log(f"  {label} 看广告失败：{r.get('reason') or '无法触发'}")
-        _AD_TRY[ck] = now + _AD_RETRY_SEC
-        return False
+    r = {"ok": True}
     core.log(f"  {label} 需看广告：已发起广告解锁，等待服务端确认…")
-    core.ad_delay(page)              # 模拟真实广告时长
-    end = time.time() + _AD_WAIT_SEC
-    start = time.time()
-    st = {}
-    continue_clicked = False
-    retried = False
-    while time.time() < end and not core.STOP:
-        page.wait_for_timeout(400)
-        st = page.evaluate(RESIDENT_AD_STATUS_JS) or {}
-        if st.get("done"):
-            break
-        elapsed = time.time() - start
-        if elapsed >= 1.2 and not continue_clicked:
-            cont = page.evaluate(AD_CARD_CONTINUE_JS) or {}
-            if cont.get("clicked"):
-                continue_clicked = True
-                core.log(f"  {label} 广告卡提示：已点击「继续观看」")
-        # 广告始终没有回调（多为撞上 1 秒并发保护被丢弃）：补发一次
-        if elapsed >= 2.4 and not retried:
-            retried = True
-            again = page.evaluate(RESIDENT_AD_JS, [key, box_id or 0]) or {}
-            if again.get("ok"):
-                core.log(f"  {label} 广告未回调，重新发起一次")
-    if not st.get("done"):
+    # 走「建单 → 广告时长 → 领取」协议：UT.share 的内部标记一旦卡死会永久静默
+    share_id = 19 if key == "satin" else 34 if key == "decorate" else 5
+    ar = core.ad_share(page, share_id)
+    if not ar.get("ok"):
         page.evaluate(RESIDENT_DLG_CLEAN_JS)
-        core.log(f"  {label} 看广告超时（{int(_AD_WAIT_SEC)} 秒），已关闭广告/订单弹窗，稍后再试")
-        _AD_TRY[ck] = time.time() + _AD_RETRY_SEC
-        return False
-    if not st.get("ok"):
-        page.evaluate(RESIDENT_DLG_CLEAN_JS)
-        core.log(f"  {label} 看广告未完成：{st.get('err') or '未知原因'}，已关闭广告弹窗")
+        core.log(f"  {label} 看广告未生效：{ar.get('reason') or '未知原因'}，已关闭广告/订单弹窗")
         _AD_TRY[ck] = time.time() + _AD_RETRY_SEC
         return False
     core.log(f"  {label} 广告已完成")
@@ -567,93 +538,75 @@ def watch_ad_bonus(page, reason: str = "") -> dict:
 
     label = f"广告加成（{reason}）" if reason else "广告加成"
 
-    # 1) 先直接调接口（UT.share 11），不弹居民订单/加成窗口
+    # 首选：走「建单 → 广告时长 → 领取」协议（不受 UT.share 卡死标记影响）
     before = int(st.get("endTime") or 0)
-    r = page.evaluate(BONUS_SHARE_JS) or {}
-    if r.get("ok"):
-        core.ad_delay(page)          # 模拟真实广告时长
-        cur = {}
-        end = time.time() + 25
-        while True:
-            # 先读状态再判断停止：停止信号可能正好落在广告刚看完的时刻，
-            # 此时服务端已经加成成功，不能因为 STOP 抢先退出就误判失败
-            cur = page.evaluate(BONUS_STATE_JS) or {}
-            if cur.get("active") and int(cur.get("endTime") or 0) > before:
-                break
-            if core.STOP or time.time() >= end:
-                break
-            a = page.evaluate(BONUS_SHARE_STATUS_JS) or {}
-            if a.get("done") and not a.get("ok"):
-                break
-            page.wait_for_timeout(500)
-        if cur.get("active") and int(cur.get("endTime") or 0) > before:
-            page.evaluate(RESIDENT_DLG_CLEAN_JS)
-            write_bonus_snapshot(page)
-            remain = int(cur.get("remainSec") or 0)
-            core.log(f"{label}：已获得双倍金币加成（接口直领），剩余 {core.fmt_secs(remain)}")
-            return {"ok": True, "cached": False, "remainSec": remain}
-        if core.STOP:
-            core.log(f"{label}：收到停止信号，加成结果留待下轮确认（不记冷却）")
-            return {"ok": False, "reason": "stopped"}
-        a = page.evaluate(BONUS_SHARE_STATUS_JS) or {}
-        core.log(f"{label}：接口直领未生效（{a.get('err') or '超时'}），回退弹窗流程")
-
-    core.log(f"{label}：打开居民订单 → 加成 → 看广告领取双倍金币…")
-    opened = page.evaluate(BONUS_OPEN_JS) or {}
-    if not opened.get("ok"):
-        core.log(f"{label}：打开居民订单失败：{opened.get('reason')}")
-        _BONUS_TRY_AT = now + _BONUS_RETRY_SEC
-        return {"ok": False, "reason": opened.get("reason") or "打开失败"}
-    if not _wait_dlg(page, "OrderFlowerDlg", 30.0):
-        page.evaluate(RESIDENT_DLG_CLEAN_JS)
-        core.log(f"{label}：居民订单弹窗未出现")
-        _BONUS_TRY_AT = now + _BONUS_RETRY_SEC
-        return {"ok": False, "reason": "居民订单弹窗未出现"}
-
-    r = page.evaluate(BONUS_TAP_ADD_JS) or {}
-    if not r.get("ok"):
-        page.evaluate(RESIDENT_DLG_CLEAN_JS)
-        core.log(f"{label}：点击「加成」失败：{r.get('reason')}")
-        _BONUS_TRY_AT = now + _BONUS_RETRY_SEC
-        return {"ok": False, "reason": r.get("reason") or "点击加成失败"}
-    # 首次加载 AdditionDlg 的 prefab 可能比较慢，留足 40 秒
-    if not _wait_dlg(page, "AdditionDlg", 40.0):
-        page.evaluate(RESIDENT_DLG_CLEAN_JS)
-        page.wait_for_timeout(3000)
-        page.evaluate(RESIDENT_DLG_CLEAN_JS)   # 超时后才出现的弹窗再清一次
-        core.log(f"{label}：加成弹窗未出现")
-        _BONUS_TRY_AT = now + _BONUS_RETRY_SEC
-        return {"ok": False, "reason": "加成弹窗未出现"}
-
-    before = int(st.get("endTime") or 0)
-    r = page.evaluate(BONUS_TAP_AD_JS) or {}
-    if not r.get("ok"):
-        page.evaluate(RESIDENT_DLG_CLEAN_JS)
-        core.log(f"{label}：点击看广告失败：{r.get('reason')}")
-        _BONUS_TRY_AT = now + _BONUS_RETRY_SEC
-        return {"ok": False, "reason": r.get("reason") or "点击广告失败"}
-
-    core.ad_delay(page)              # 模拟真实广告时长
-    cur = {}
-    end = time.time() + 30
-    while True:
-        # 同上：先读状态再判断停止，避免广告刚看完就被 STOP 误判成失败
+    ar = core.ad_share(page, 11)
+    if ar.get("ok"):
         cur = page.evaluate(BONUS_STATE_JS) or {}
         if cur.get("active") and int(cur.get("endTime") or 0) > before:
-            break
-        if core.STOP or time.time() >= end:
-            break
-        page.wait_for_timeout(500)
-    page.evaluate(RESIDENT_DLG_CLEAN_JS)
-    write_bonus_snapshot(page)
-    if cur.get("active") and int(cur.get("endTime") or 0) > before:
-        remain = int(cur.get("remainSec") or 0)
-        core.log(f"{label}：已获得双倍金币加成，剩余 {core.fmt_secs(remain)}")
-        return {"ok": True, "cached": False, "remainSec": remain}
+            write_bonus_snapshot(page)
+            remain = int(cur.get("remainSec") or 0)
+            core.log(f"{label}：已获得双倍金币加成，剩余 {core.fmt_secs(remain)}")
+            return {"ok": True, "cached": False, "remainSec": remain}
     if core.STOP:
         core.log(f"{label}：收到停止信号，加成结果留待下轮确认（不记冷却）")
         return {"ok": False, "reason": "stopped"}
-    core.log(f"{label}：看广告后加成未生效或超时")
+    core.log(f"{label}：建单领取未生效（{ar.get('reason') or '未知'}），回退弹窗流程")
+
+    # 按正常玩家顺序：打开居民订单 → 加成 → 看广告 → 领取
+    core.log(f"{label}：打开居民订单 → 加成 → 看广告领取双倍金币…")
+    opened = page.evaluate(BONUS_OPEN_JS) or {}
+    if opened.get("ok") and _wait_dlg(page, "OrderFlowerDlg", 30.0):
+        r = page.evaluate(BONUS_TAP_ADD_JS) or {}
+        # 首次加载 AdditionDlg 的 prefab 可能比较慢，留足 40 秒
+        if r.get("ok") and _wait_dlg(page, "AdditionDlg", 40.0):
+            before = int(st.get("endTime") or 0)
+            r = page.evaluate(BONUS_TAP_AD_JS) or {}
+            if r.get("ok"):
+                core.ad_delay(page)              # 与「全部加速」一致：15~20 秒随机
+                cur = {}
+                end = time.time() + 40
+                while True:
+                    # 先读状态再判断停止，避免广告刚看完就被 STOP 误判成失败
+                    cur = page.evaluate(BONUS_STATE_JS) or {}
+                    if cur.get("active") and int(cur.get("endTime") or 0) > before:
+                        break
+                    if core.STOP or time.time() >= end:
+                        break
+                    page.wait_for_timeout(500)
+                page.evaluate(RESIDENT_DLG_CLEAN_JS)
+                write_bonus_snapshot(page)
+                if cur.get("active") and int(cur.get("endTime") or 0) > before:
+                    remain = int(cur.get("remainSec") or 0)
+                    core.log(f"{label}：已获得双倍金币加成，剩余 {core.fmt_secs(remain)}")
+                    return {"ok": True, "cached": False, "remainSec": remain}
+                if core.STOP:
+                    core.log(f"{label}：收到停止信号，加成结果留待下轮确认（不记冷却）")
+                    return {"ok": False, "reason": "stopped"}
+                core.log(f"{label}：弹窗流程未生效，改走接口直领")
+            else:
+                page.evaluate(RESIDENT_DLG_CLEAN_JS)
+                core.log(f"{label}：点击看广告失败（{r.get('reason')}），改走接口直领")
+        else:
+            page.evaluate(RESIDENT_DLG_CLEAN_JS)
+            core.log(f"{label}：加成弹窗未出现，改走接口直领")
+    else:
+        page.evaluate(RESIDENT_DLG_CLEAN_JS)
+        core.log(f"{label}：居民订单弹窗未出现，改走接口直领")
+
+    # 兜底：弹窗流程失败后，再走一次建单领取（页面可能刚恢复）
+    ar = core.ad_share(page, 11)
+    if ar.get("ok"):
+        cur = page.evaluate(BONUS_STATE_JS) or {}
+        if cur.get("active") and int(cur.get("endTime") or 0) > before:
+            write_bonus_snapshot(page)
+            remain = int(cur.get("remainSec") or 0)
+            core.log(f"{label}：已获得双倍金币加成，剩余 {core.fmt_secs(remain)}")
+            return {"ok": True, "cached": False, "remainSec": remain}
+    if core.STOP:
+        core.log(f"{label}：收到停止信号，加成结果留待下轮确认（不记冷却）")
+        return {"ok": False, "reason": "stopped"}
+    core.log(f"{label}：广告加成未成功（建单领取与弹窗流程均未生效）")
     _BONUS_TRY_AT = time.time() + _BONUS_RETRY_SEC
     return {"ok": False, "reason": "加成未生效"}
 
