@@ -53,6 +53,12 @@ RQST_FAIL_TTL = 300.0         # 超过这么久没有新的无回包，旧计数
 _last_fail_at = [0.0]         # 最近一次「无回包」的时间
 _last_launch = [0.0]          # 上次尝试拉起 Chrome 的时间（节流）
 _last_enter_tap = [0.0]       # 上次点「开始游戏」的时间（全局节流，避免重复压入主场景）
+# 服务端拒绝（5000 / 操作未生效 / 任务列表失败）在短时间密集出现 = 已被限流或风控，
+# 继续重试只会不断刷新「数据异常」锁定时间，必须立即停机。
+DENY_TIMES: list[float] = []
+DENY_WINDOW = 60.0
+DENY_LIMIT = 12
+_ban_cache = {"at": 0.0, "text": ""}
 
 # ---- 健康监控 / 僵死检测 ----
 STALL_WARN = float(os.environ.get("GAME_BOT_STALL_WARN_SEC", 300))       # 主循环无推进告警
@@ -406,6 +412,7 @@ def note_rqst(ok: bool) -> None:
     global RQST_FAILS
     if ok:
         RQST_FAILS = 0
+        DENY_TIMES.clear()      # 有成功写请求说明账号仍正常，清空拒绝计数
     else:
         RQST_FAILS += 1
         _last_fail_at[0] = time.time()
@@ -652,37 +659,78 @@ def prune_pages(ctx, keep=None) -> int:
 
 
 # ===== 风控信号检测：游戏内出现「数据异常 / 第三方工具」类提示时立即停机 =====
+# 服端提示实测为「温馨提示 + RichText」，文本会拆成多段 Label/RichText 的 _string，
+# 旧实现只取 cc.Label 的 string、且只扫 8 层，容易漏；这里遍历全部组件与更深层级。
 BAN_CHECK_JS = """
 () => {
-  try {
-    const W = document.getElementById('game-iframe').contentWindow;
-    const cc = W.cc;
-    if (!cc || !cc.director) return '';
-    const scene = cc.director.getScene();
-    if (!scene) return '';
-    const hits = [];
-    const bad = (s) => s && (s.indexOf('数据异常') >= 0 || s.indexOf('第三方') >= 0
-                             || s.indexOf('加急修复') >= 0 || s.indexOf('非官方') >= 0);
-    const walk = (n, d) => {
-      if (!n || d > 8 || hits.length > 3) return;
-      const c = n.getComponent && n.getComponent(cc.Label);
-      const s = c && c.string;
-      if (bad(s)) hits.push(String(s).slice(0, 60));
-      (n.children || []).forEach((x) => walk(x, d + 1));
-    };
-    scene.children.forEach((x) => walk(x, 0));
-    return hits.join(' | ');
-  } catch (e) { return ''; }
+  const f = document.getElementById('game-iframe');
+  const W = f && f.contentWindow;
+  const cc = W && W.cc;
+  if (!cc || !cc.director) return '';
+  const scene = cc.director.getScene();
+  if (!scene) return '';
+  const hits = [];
+  const bad = (s) => s && (s.indexOf('数据异常') >= 0 || s.indexOf('第三方') >= 0
+                           || s.indexOf('加急修复') >= 0 || s.indexOf('非官方') >= 0
+                           || s.indexOf('无法正常登录') >= 0);
+  const walk = (n, d) => {
+    if (!n || d > 24 || hits.length > 3) return;
+    if (n.activeInHierarchy !== false) {
+      for (const c of (n._components || [])) {
+        let s = '';
+        try { s = c && (c.string !== undefined ? c.string : c._string); } catch (e) {}
+        if (typeof s === 'string' && bad(s)) {
+          const t = s.replace(/<[^>]+>/g, '').trim().slice(0, 80);
+          if (t && hits.indexOf(t) < 0) hits.push(t);
+        }
+      }
+    }
+    for (const ch of (n.children || [])) walk(ch, d + 1);
+  };
+  try { walk(scene, 0); } catch (e) { return ''; }
+  return hits.join(' | ');
 }
 """
 
 
-def check_ban(page) -> str:
-    """命中风控提示时返回提示文本，否则返回空串（只读，无副作用）"""
+def check_ban(page, force: bool = False) -> str:
+    """命中风控提示时返回提示文本，否则返回空串（只读，无副作用；2 秒节流）"""
+    now = time.time()
+    if not force and now - _ban_cache["at"] < 2.0:
+        return _ban_cache["text"]
     try:
-        return (page.evaluate(BAN_CHECK_JS) or "").strip()
+        text = (page.evaluate(BAN_CHECK_JS) or "").strip()
     except Exception:
-        return ""
+        return _ban_cache["text"] if _ban_cache["text"] else ""
+    _ban_cache["at"] = now
+    _ban_cache["text"] = text
+    return text
+
+
+def note_denied(kind: str = "") -> bool:
+    """记录一次「服务端拒绝」；60 秒内累计过密说明已被限流/风控，立即停机。
+
+    典型拒绝：code=5000、任务列表读取失败、地块操作状态未变化。
+    任何一次成功写请求都会通过 note_rqst(True) 清空计数，正常业务失败不会误判。
+    """
+    global STOP
+    now = time.time()
+    DENY_TIMES.append(now)
+    while DENY_TIMES and now - DENY_TIMES[0] > DENY_WINDOW:
+        DENY_TIMES.pop(0)
+    if len(DENY_TIMES) < DENY_LIMIT or STOP:
+        return False
+    text = f"60 秒内服务端拒绝 {len(DENY_TIMES)} 次（最近：{kind or '未知'}）"
+    try:
+        LOG_DIR.mkdir(exist_ok=True)
+        with open(LOG_DIR / "ban_state.json", "w", encoding="utf-8") as f:
+            json.dump({"at": time.strftime("%Y-%m-%d %H:%M:%S"), "text": text},
+                      f, ensure_ascii=False)
+    except OSError:
+        pass
+    log(f"[风控] {text} —— 立即停止挂机，避免继续请求刷新账号限制时间", mod="风控")
+    STOP = True
+    return True
 
 
 # ===== 广告领奖链路：建单 → 模拟观看 → 领取 =====

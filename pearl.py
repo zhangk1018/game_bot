@@ -265,6 +265,7 @@ def do_pearls(page, args) -> int:
         return acted
     if rec.get("err"):
         core.log(f"珍珠雇佣跳过：{source_label}候选列表读取失败（{rec['err']}）")
+        core.note_denied("珍珠候选列表读取失败")
         return acted
     cands = [{"uid": r["uid"], "name": r.get("name") or f"uid{r['uid']}", "lvl": r.get("lvl") or 0}
              for r in (rec.get("rows") or []) if r.get("uid") and not r.get("busy")]

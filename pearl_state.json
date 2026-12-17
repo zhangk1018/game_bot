@@ -1,50 +1,50 @@
 {
   "source": "世界",
   "hire_cap": 3,
-  "hire_item": 441,
-  "can_recv": 9117,
+  "hire_item": 410,
+  "can_recv": 3460,
   "places": [
     {
       "place_id": 1,
       "state": "劳动中",
-      "labor_uid": 34078701100672,
-      "name": "花艺师",
-      "lvl": 13,
-      "labor_end_at": 1797325076841,
-      "labor_left": 2111,
-      "next_at": 1797323097491,
-      "can_recv": 3337,
-      "remain": 48,
-      "total": 160,
-      "make_num": 4
+      "labor_uid": 36488815100693,
+      "name": "s693.种花的人",
+      "lvl": 40,
+      "labor_end_at": 1797493280140,
+      "labor_left": 3571,
+      "next_at": 1797489860140,
+      "can_recv": 1090,
+      "remain": 60,
+      "total": 120,
+      "make_num": 3
     },
     {
       "place_id": 2,
       "state": "劳动中",
-      "labor_uid": 15356713100557,
-      "name": "s557.陶楚羽",
-      "lvl": 14,
-      "labor_end_at": 1797325577687,
-      "labor_left": 2612,
-      "next_at": 1797323058491,
-      "can_recv": 2680,
-      "remain": 60,
-      "total": 160,
-      "make_num": 4
+      "labor_uid": 31910733100655,
+      "name": "s655.雪舞",
+      "lvl": 53,
+      "labor_end_at": 1797493284505,
+      "labor_left": 3575,
+      "next_at": 1797489865141,
+      "can_recv": 1115,
+      "remain": 140,
+      "total": 280,
+      "make_num": 7
     },
     {
       "place_id": 3,
       "state": "劳动中",
-      "labor_uid": 8952344100362,
-      "name": "花艺师",
-      "lvl": 14,
-      "labor_end_at": 1797325579029,
-      "labor_left": 2613,
-      "next_at": 1797323059491,
-      "can_recv": 3100,
-      "remain": 105,
-      "total": 280,
-      "make_num": 7
+      "labor_uid": 21388271100555,
+      "name": "s555.范涵菱",
+      "lvl": 36,
+      "labor_end_at": 1797493311672,
+      "labor_left": 3603,
+      "next_at": 1797489892141,
+      "can_recv": 1255,
+      "remain": 120,
+      "total": 240,
+      "make_num": 6
     },
     {
       "place_id": 4,
@@ -61,5 +61,5 @@
       "make_num": 0
     }
   ],
-  "updated_at": "2026-12-15 16:22:45"
+  "updated_at": "2026-12-17 14:41:48"
 }

@@ -13,37 +13,37 @@
     "garden": {
       "enabled": true,
       "mode": "stock",
-      "plant_under": 3500,
+      "plant_under": 3620,
       "layout": [
         {
-          "quality": "珍品",
-          "name": "香槟玫瑰",
-          "plots": 12
+          "quality": "华品",
+          "name": "粉冠",
+          "plots": 16
+        },
+        {
+          "quality": "华品",
+          "name": "琵琶弦韵",
+          "plots": 32
         },
         {
           "quality": "珍品",
-          "name": "焰绯海葵",
-          "plots": 12
+          "name": "粉红木槿花",
+          "plots": 4
         },
         {
           "quality": "珍品",
-          "name": "碧落月见草",
-          "plots": 12
+          "name": "梦紫郁金香",
+          "plots": 4
         },
         {
           "quality": "珍品",
-          "name": "轮生冬青",
-          "plots": 12
+          "name": "幽蓝绿绒蒿",
+          "plots": 4
         },
         {
           "quality": "珍品",
-          "name": "夕岚蔷薇花",
-          "plots": 8
-        },
-        {
-          "quality": "珍品",
-          "name": "绀紫飞燕草",
-          "plots": 8
+          "name": "胭粉音符花",
+          "plots": 4
         },
         {
           "quality": "珍品",
@@ -56,10 +56,10 @@
           "plots": 0
         }
       ],
-      "default_mode": "empty",
+      "default_mode": "flower",
       "default_quality": "华品",
       "default_name": "琵琶弦韵",
-      "water": false,
+      "water": true,
       "free_speedup": true
     },
     "shop": {
@@ -106,7 +106,6 @@
         3016,
         3006,
         3023,
-        3035,
         3030
       ]
     },

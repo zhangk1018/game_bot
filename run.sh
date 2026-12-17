@@ -225,7 +225,19 @@ start() {
     [ -n "$CFG_OPTS" ] && INTERVAL_OPT=""
     cat > "$LOOP" <<EOF
 #!/bin/sh
+BAN="$DIR/logs/ban_state.json"
 while true; do
+    # 风控记录 10 分钟内不自动重启：反复进游戏会不断刷新服务端锁定时间
+    if [ -f "\$BAN" ]; then
+        now=\$(date +%s)
+        mt=\$(stat -f %m "\$BAN" 2>/dev/null || echo 0)
+        age=\$((now - mt))
+        if [ "\$age" -lt 600 ]; then
+            printf '[%s] 风控冷却中（ban_state %s 秒前），跳过重启\n' "\$(date '+%Y-%m-%d %H:%M:%S')" "\$age" >> "$WATCHDOG_LOG"
+            sleep 30
+            continue
+        fi
+    fi
     ${CAFFEINATE:+$CAFFEINATE }"$PY" "$DIR/game_auto.py" $INTERVAL_OPT $CFG_OPTS $FEAT_OPTS
     code=\$?
     printf '[%s] game_auto exit code=%s\n' "\$(date '+%Y-%m-%d %H:%M:%S')" "\$code" >> "$WATCHDOG_LOG"
@@ -252,6 +264,14 @@ os.execvp("/bin/sh", ["sh", sys.argv[2]])
         return 1
     fi
     pid=$(cat "$PIDFILE")
+    # 风控冷却期内守护脚本不会立刻拉起 python，这是预期行为，不能当成启动失败
+    if [ -f "$DIR/logs/ban_state.json" ]; then
+        age=$(( $(date +%s) - $(stat -f %m "$DIR/logs/ban_state.json" 2>/dev/null || date +%s) ))
+        if [ "$age" -lt 600 ]; then
+            echo "风控冷却中（ban_state ${age} 秒前），守护进程已启动，约 $((600 - age)) 秒后自动拉起挂机"
+            return 0
+        fi
+    fi
     # 守护进程活着不代表 python 起来了（如被单实例锁挡住会秒退），再确认一次
     i=0
     child=""

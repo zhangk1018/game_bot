@@ -362,9 +362,10 @@ def main() -> int:
                   "锁定主界面地块拖动（防止鼠标拖动地图；默认关闭）")
     ap.add_argument("--max-actions", type=int, default=40, help="单轮最多动作数")
     ap.add_argument("--batch-min", type=int, default=2, help="目标数达到多少块时走批量操作，默认 2")
-    ap.add_argument("--batch-gap", type=int, default=20, help="批量种植/浇水时每块之间的间隔毫秒，默认 20")
-    ap.add_argument("--harvest-gap", type=int, default=20,
-                    help="批量收花时每块之间的间隔毫秒，默认 20（收花后地块状态简单，可以更快）")
+    ap.add_argument("--batch-gap", type=int, default=400,
+                    help="批量种植/浇水时每块之间的间隔毫秒，默认 400（20ms 连发会触发服务端限流）")
+    ap.add_argument("--harvest-gap", type=int, default=400,
+                    help="批量收花时每块之间的间隔毫秒，默认 400")
     ap.add_argument("--free-speedup", type=int, default=garden.FREE_SPEEDUP_SEC,
                     help=f"剩余时间 ≤N 秒时自动免费加速，0=关闭（默认 {garden.FREE_SPEEDUP_SEC}）")
     ap.add_argument("--plant-under", type=int, default=0,
@@ -650,9 +651,7 @@ def main() -> int:
                         if args.once:
                             break
                         continue
-                # 广告/活动弹窗会挡住画面：即使竞赛独占也先清掉。
-                # 竞赛认领走控制器接口，不依赖点击弹窗，清理不会干扰认领。
-                imminent = args.race and fml_race.is_imminent()
+                # 广告/活动弹窗会挡住画面，先清掉；竞赛认领走接口，不依赖点击弹窗
                 if args.ads:
                     if args.ads_daily or args.ads_notice:
                         do_close_ads(page, args)     # 先清掉挡屏的每日广告/活动/加成弹窗
@@ -662,7 +661,7 @@ def main() -> int:
                 race_acted = core.run_module("公会竞赛", fml_race.do_race, page, args) \
                     if args.race else 0
                 if args.race and fml_race.is_imminent():
-                    # 最早任务 2 分钟内开出：其它功能暂停，但成熟鲜花仍允许收获
+                    # 距下一次竞赛任务开出不足 2 秒：其它功能暂停，但成熟鲜花仍允许收获
                     acted = race_acted
                     if args.garden and not args.dry_run:
                         acted += core.run_module("鲜花种植", garden.harvest_only, page, args)
@@ -936,13 +935,11 @@ def main() -> int:
 
             if args.dry_run or args.once:
                 break
-            # 竞赛独占期间按 fml_race.IMMINENT_POLL 高频轮询（任务一开出就抢），
-            # 其他时候按正常轮询间隔；扣除本轮耗时，保持约 30 秒一次
-            if args.race and fml_race.is_imminent():
-                interval = fml_race.IMMINENT_POLL
-            else:
-                interval = args.interval
+            # 竞赛不再高频轮询：按任务 appearTime 本地倒计时，cap_wait 精确唤醒到开出点
+            interval = args.interval
             wait = max(0.0, interval - (time.time() - round_start))
+            if args.race:
+                wait = fml_race.cap_wait(wait)
             # 收获节奏与轮询间隔解耦：鲜花一成熟就提前结束等待，立即进入下一轮收获。
             # 其它页签调整轮询时间不会影响收获时机与数量（只有回到主场景时才提前唤醒）。
             if args.garden and in_scene:

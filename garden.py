@@ -936,18 +936,19 @@ RIPEN_AD_JS = """
 }
 """
 
-# 批量用加速卡：对传入的每块地逐块使用加速卡，效果同样是全部催熟
+# 批量用加速卡：对传入的每块地使用加速卡，效果同样是全部催熟
+# 分片调用时带 token，避免上一片迟到的回调把下一片误判成完成
 RIPEN_BATCH_JS = """
-(ids) => {
+([ids, token]) => {
   const W = document.getElementById('game-iframe').contentWindow;
   const c = W.G && W.G.usrLandCtrl;
   if (!c || typeof c.speedUpBatch !== 'function') return { ok: false, reason: '找不到 usrLandCtrl.speedUpBatch' };
-  W.__ripen = { done: false, ok: false, err: null };
+  W.__ripen = { token: token, done: false, ok: false, err: null };
   try {
     c.speedUpBatch(
       ids,
-      () => { W.__ripen = { done: true, ok: true, err: null }; },
-      (e) => { W.__ripen = { done: true, ok: false, err: (e && (e.msg || e.message)) || String(e) }; }
+      () => { W.__ripen = { token: token, done: true, ok: true, err: null }; },
+      (e) => { W.__ripen = { token: token, done: true, ok: false, err: (e && (e.msg || e.message)) || String(e) }; }
     );
   } catch (e) {
     return { ok: false, reason: '异常: ' + e.message };
@@ -957,6 +958,69 @@ RIPEN_BATCH_JS = """
 """
 
 RIPEN_STATUS_JS = "() => window.__ripen || null"
+
+# 加速卡催熟分片：单次请求最多 12 块，片间隔 1 秒；任何一片失败立即停止，不重试
+CARD_SPEED_CHUNK = 12
+CARD_SPEED_GAP_SEC = 1.0
+CARD_SPEED_WAIT_SEC = 15.0
+
+
+def speed_up_cards(page, targets: list[dict]) -> dict:
+    """用加速卡分片催熟指定地块。
+
+    服务端对单请求批量改写几十块地状态很敏感（实测 52 块一次提交后账号被临时锁定），
+    这里强制分片：每片 ≤12 块、片间 1 秒；任一片失败/超时都停止，不再继续提交后面的。
+    提交前重新读一次地块状态，剔除已经成熟、被收获或编号变化的旧 landId。
+    """
+    wanted = {x.get("name") for x in targets}
+    fresh = (read_lands(page).get("lands") or [])
+    current = [x for x in fresh
+               if x.get("name") in wanted and x.get("state") == 2 and x.get("landId")]
+    dropped = len(targets) - len(current)
+    if dropped > 0:
+        core.log(f"催熟分片：重新读取后剔除 {dropped} 块状态已变化的地块")
+    if not current:
+        return {"ok": True, "nothing": True, "done": 0}
+    total_chunks = (len(current) + CARD_SPEED_CHUNK - 1) // CARD_SPEED_CHUNK
+    run_tag = str(int(time.time() * 1000))
+    done = 0
+    for idx in range(0, len(current), CARD_SPEED_CHUNK):
+        if core.STOP:
+            return {"ok": False, "done": done, "reason": "已停止"}
+        part = current[idx:idx + CARD_SPEED_CHUNK]
+        ids = [x["landId"] for x in part]
+        names = {x["name"] for x in part}
+        chunk_no = idx // CARD_SPEED_CHUNK + 1
+        token = f"{run_tag}-{chunk_no}"
+        res = page.evaluate(RIPEN_BATCH_JS, [ids, token]) or {}
+        if not res.get("ok"):
+            core.log(f"催熟分片 {chunk_no}/{total_chunks} 触发失败："
+                     f"{res.get('reason') or '未知原因'}，停止后续分片")
+            return {"ok": False, "done": done, "reason": res.get("reason") or "触发失败"}
+        end = time.time() + CARD_SPEED_WAIT_SEC
+        st = {}
+        done_by_state = False
+        while time.time() < end and not core.STOP:
+            st = page.evaluate(RIPEN_STATUS_JS) or {}
+            if st.get("token") == token and st.get("done"):
+                break
+            now = read_lands(page).get("lands") or []
+            if not any(x["name"] in names and x["state"] in (1, 2) for x in now):
+                done_by_state = True
+                break
+            page.wait_for_timeout(500)
+        if st.get("token") == token and st.get("done") and not st.get("ok"):
+            core.log(f"催熟分片 {chunk_no}/{total_chunks} 失败："
+                     f"{st.get('err') or '未知错误'}，停止后续分片")
+            return {"ok": False, "done": done, "err": st.get("err")}
+        if not (st.get("token") == token and st.get("done")) and not done_by_state and not core.STOP:
+            core.log(f"催熟分片 {chunk_no}/{total_chunks} 等待超时，停止后续分片")
+            return {"ok": False, "done": done, "reason": "timeout"}
+        done += len(part)
+        core.log(f"催熟分片 {chunk_no}/{total_chunks}：{len(part)} 块已催熟")
+        if idx + CARD_SPEED_CHUNK < len(current):
+            time.sleep(CARD_SPEED_GAP_SEC)
+    return {"ok": True, "done": done}
 
 
 def take_ripen_request() -> str | None:
@@ -1027,7 +1091,18 @@ def ripen_all(page, mode: str = "all") -> dict:
             return {"ok": False, "reason": ar.get("reason") or "ad-unavailable"}
         res = {"ok": True}
     else:
-        res = page.evaluate(RIPEN_BATCH_JS, [x["landId"] for x in planted]) or {}
+        # 加速卡分片催熟：每片 ≤12 块、片间 1 秒，失败即停，避免单请求大批量被判异常
+        sr = speed_up_cards(page, planted)
+        if not sr.get("ok"):
+            core.log(f"立即成熟失败：加速卡分片催熟未完成"
+                     f"（{sr.get('reason') or sr.get('err') or '未知原因'}）")
+            return {"ok": False, "reason": sr.get("reason") or "card-failed"}
+        core.note_rqst(True)
+        sync_speed_state(page)
+        after = read_lands(page).get("lands") or []
+        mature_n = sum(1 for x in after if x["state"] == 3)
+        core.log(f"立即成熟完成：当前可收 {mature_n} 块（加速卡分片）")
+        return {"ok": True, "mature": mature_n}
     if not res.get("ok"):
         core.log(f"立即成熟失败：{res.get('reason') or '无法触发'}")
         return res
@@ -1122,34 +1197,15 @@ def speedup_flower(page, flower_id: int) -> dict:
     if not targets:
         core.log(f"单独加速：{name} 没有生长中的地块（未浇水的先浇水再催熟）")
         return {"ok": True, "nothing": True}
-    core.log(f"单独加速：{name} 共 {len(targets)} 块，使用加速卡催熟…")
-    res = page.evaluate(RIPEN_BATCH_JS, [x["landId"] for x in targets]) or {}
+    core.log(f"单独加速：{name} 共 {len(targets)} 块，分片使用加速卡催熟…")
+    res = speed_up_cards(page, targets)
     if not res.get("ok"):
-        core.log(f"单独加速失败：{res.get('reason') or '无法触发'}")
-        return res
-    names = {x["name"] for x in targets}
-    end = time.time() + 25
-    st = {}
-    done_by_state = False
-    while time.time() < end and not core.STOP:
-        st = page.evaluate(RIPEN_STATUS_JS) or {}
-        if st.get("done"):
-            break
-        now = read_lands(page).get("lands") or []
-        if not any(x["name"] in names and x["state"] in (1, 2) for x in now):
-            done_by_state = True
-            break
-        page.wait_for_timeout(500)
-    if st.get("done") and not st.get("ok"):
-        core.log(f"单独加速失败：{st.get('err') or '未知错误'}")
-        return {"ok": False, "error": st.get("err")}
-    if not st.get("done") and not done_by_state and not core.STOP:
-        core.log(f"单独加速：{name} 等待催熟超时（加速卡可能不足）")
-        return {"ok": False, "reason": "timeout"}
+        core.log(f"单独加速失败：{res.get('reason') or res.get('err') or '催熟未完成'}")
+        return {"ok": False, "reason": res.get("reason") or "card-failed"}
     core.note_rqst(True)
     sync_speed_state(page)
-    core.log(f"单独加速完成：{name} 已催熟")
-    return {"ok": True, "count": len(targets)}
+    core.log(f"单独加速完成：{name} 已催熟 {res.get('done', len(targets))} 块")
+    return {"ok": True, "count": res.get("done", len(targets))}
 
 
 def bulk_action(page, names, op: int, flower_id=None, gap: int = 350) -> tuple[bool, dict]:
@@ -1188,6 +1244,8 @@ def act(page, land: str, op: int, flower_id: int | None, wait: float = 1.8,
             after = page.evaluate(STATE_OF_JS, [LAND_GROUP, land]) or {}
             changed = (before.get("state") != after.get("state")
                        or before.get("flowerId") != after.get("flowerId"))
+            if not changed:
+                core.note_denied("地块操作状态未变化")
             return changed, {"before": before, "after": after,
                              "reason": None if changed else "状态未变化（可能被服务端拒绝）"}
         reason = res.get("reason") or ""
@@ -1200,6 +1258,8 @@ def act(page, land: str, op: int, flower_id: int | None, wait: float = 1.8,
                 after = page.evaluate(STATE_OF_JS, [LAND_GROUP, land]) or {}
                 changed = (before.get("state") != after.get("state")
                            or before.get("flowerId") != after.get("flowerId"))
+                if not changed:
+                    core.note_denied("地块操作状态未变化")
                 return changed, {"before": before, "after": after,
                                  "reason": None if changed else "状态未变化（可能被服务端拒绝）"}
             if res2.get("reason") == "busy":
@@ -1483,12 +1543,13 @@ def harvest(page, lands, args) -> tuple[int, int, int]:
     acted = attempts = touched = 0
     global _HARVEST_NAMES
     _HARVEST_NAMES = []
+    fails = 0                      # 连续被服务端拒绝的次数：达到 3 次立即收手，避免刷请求
     mature = [x for x in lands if is_mature(x) and not x["busy"]]
     if len(mature) >= args.batch_min:
         attempts += 1
         names = [x["name"] for x in mature]
         _HARVEST_NAMES.extend(names)
-        hgap = int(getattr(args, "harvest_gap", 20) or 20)
+        hgap = int(getattr(args, "harvest_gap", 400) or 400)
         ok, st = bulk_action(page, names, OP_HARVEST, gap=hgap)
         if ok:
             core.log(f"批量收获提交 {len(names)} 块（间隔 {hgap}ms，发起 {st.get('fired')}）")
@@ -1501,6 +1562,8 @@ def harvest(page, lands, args) -> tuple[int, int, int]:
             if done_n:          # 只有真的收下来了才算有效动作
                 touched += 1
                 core.note_rqst(True)   # 请求层确实有回包，清掉连续无回包计数
+            else:
+                core.note_denied("批量收获未生效")
             core.log(f"批量收获生效 {done_n}/{len(names)}" + (f"，剩余 {len(left)} 块留待下轮" if left else ""))
             lands = [x for x in after if x["name"] not in done_names]
         else:
@@ -1511,15 +1574,28 @@ def harvest(page, lands, args) -> tuple[int, int, int]:
             break
         if not is_mature(x) or x["busy"]:
             continue
+        # 长循环里也要能第一时间发现「数据异常」弹窗，而不是等整轮跑完
+        ban = core.check_ban(page)
+        if ban:
+            core.log(f"[风控] 检测到异常提示：{ban}，停止收获", mod="风控")
+            core.STOP = True
+            break
         attempts += 1
         _HARVEST_NAMES.append(x["name"])
         ok, info = act(page, x["name"], OP_HARVEST, None, mature_hint=True)
         core.log(f"收获 {x['name']}（花 {x['flowerId']}）→ {'成功' if ok else info.get('reason')}"
                  f" {info.get('before', {}).get('state')}→{info.get('after', {}).get('state')}")
         if ok:
+            fails = 0
             acted += 1
             touched += 1
             core.note_rqst(True)       # 单块收获成功 = 请求层有回包
+        else:
+            fails += 1
+            if fails >= 3:
+                core.log(f"连续 {fails} 块收获被服务端拒绝，停止本轮（可能已被限流），"
+                         f"剩余留待下轮")
+                break
         time.sleep(random.uniform(args.jitter, args.jitter * 2))
     return acted, attempts, touched
 
@@ -2016,11 +2092,14 @@ def run(page, args) -> tuple[int, int, int, bool]:
             acted += done_n
             if done_n:
                 core.note_rqst(True)   # 种植有回包，清掉连续无回包计数
+            else:
+                core.note_denied("批量种植未生效")
             core.log(f"批量种植生效 {done_n}/{len(names)}（花 {fid}，地号 {span}）"
                      + (f"，{len(pending)} 块留待逐块补种" if pending else ""))
 
         data = read_lands(page)
         planted = 0          # 单独的计数：不能因为本轮收获动作多就跳过补种
+        plant_fails = 0      # 连续被服务端拒绝的次数：达到 3 次立即收手
         # 逐块补种保持游戏地块节点顺序（与收获顺序一致），保证动作顺序与分配顺序一致
         for x in (data.get("lands") or []):
             if planted >= args.max_actions or core.STOP:
@@ -2039,10 +2118,15 @@ def run(page, args) -> tuple[int, int, int, bool]:
                 continue
             ok, info = act(page, x["name"], OP_PLANT, fid, wait=2.2)
             if ok:
+                plant_fails = 0
                 acted += 1
                 planted += 1
             else:
                 core.log(f"种植 {x['name']}（花 {fid}）失败：{info.get('reason')}")
+                plant_fails += 1
+                if plant_fails >= 3:
+                    core.log(f"连续 {plant_fails} 块补种被服务端拒绝，停止本轮（可能已被限流）")
+                    break
             time.sleep(bid(x))
 
         # 兜底校验：确认这轮真的没有漏种
@@ -2088,6 +2172,8 @@ def run(page, args) -> tuple[int, int, int, bool]:
                 acted += done_n
                 if done_n:
                     core.note_rqst(True)   # 浇水有回包，清掉连续无回包计数
+                else:
+                    core.note_denied("批量浇水未生效")
                 core.log(f"批量浇水生效 {done_n}/{len(names)}"
                          + (f"，{len(pending)} 块留待下轮" if pending else ""))
             else:

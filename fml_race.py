@@ -1,8 +1,9 @@
 """功能模块 8：公会竞赛 —— 自动认领高分鲜花任务。
 
 主场景右侧菜单栏的「公会竞赛」入口对应任务面板，但本模块**不打开面板**：每个任务格
-有自己的倒计时，倒计时结束后才会「开出」可认领的种植任务。程序通过
-fmlRaceMgr.getTaskList 接口定时读取任务列表，认领同时满足以下条件的任务：
+有自己的倒计时（任务数据里的 appearTime），倒计时结束后才会「开出」可认领的任务。
+程序只在需要时调用 fmlRaceMgr.getTaskList 拉一次任务列表（服务端只在响应里返回列表，
+不会主动推任务状态），然后按 appearTime 本地倒计时，到点才再拉一次并认领：
 
   1. 分值大于设定阈值（默认 20 分，可用 --race-score 调整）；
      所有任务类型（含升级鲜花、制作花艺品）一律严格执行，不再对低分任务放行；
@@ -17,13 +18,13 @@ fmlRaceMgr.getTaskList 接口定时读取任务列表，认领同时满足以下
      足够的鲜花可升级，否则认领了也完不成，会卡住认领。
 
 只在本周可执行时段运行：周二 09:00 起至周日 21:00 止连续开放（周三～周六全天，
-周一不跑）。不独占时每个主循环轮次
-（默认 30 秒）刷新一次任务列表，因为其他成员提交任务后会临时刷出新的任务。
+周一不跑）。平时不做高频轮询：拉到列表后按最近一个 appearTime 睡眠等待，
+主循环用 cap_wait 精确唤醒到开出点前，到点才拉列表并认领；
+两次拉取之间最长 60 秒，用来发现其他成员放弃后回到可认领状态的任务
+（客户端没有任务列表推送，官方任务面板自己也是每 5 秒拉一次）。
 
 同一时间只保留一个自己认领的任务：已有认领中的任务时暂停认领，等它完成/消失后
-再继续竞争新任务。最早的任务在 2 分钟内开出时，主循环会暂停其他一切功能，并按
-约 0.35 秒节流持续刷新任务列表，任务一出现就第一时间认领；开出时刻之后再额外
-保持 30 秒独占，防止列表超时把开窗让给其他模块。
+再继续竞争新任务。开出前 2 秒内主循环只跑竞赛和收花，避免长任务把开窗拖过去。
 
 认领、提交、鲜花升级、花艺制作全部通过游戏自带控制器接口完成（getTaskList /
 takeTask / finishTask / cultivateMgr.upgrade / flowerArtCtrl.makeFlowerArt），
@@ -43,15 +44,23 @@ import core
 
 # 任务列表读取失败后的重试间隔
 RACE_INTERVAL = 60.0
-# 竞赛未开启 / 本周可接任务用完时放慢检查
+# 竞赛开启 / 本周可接任务用完时放慢检查
 IDLE_INTERVAL = 600.0
-# 最早任务在 2 分钟内开出时，其他功能全部暂停，只跑竞赛
-IMMINENT_SEC = 120.0
-# 预计开出时刻之后再保持独占的时长：列表读取超时/服务端延迟时仍能抢到，
-# 避免刚过开出点 5 秒就把主循环让给种花等模块（实测曾因此错过开窗）
-IMMINENT_HOLD_SEC = 30.0
-# 独占期间高频刷新任务列表（认领是纯接口，越接近开出时刻越快越好）
-IMMINENT_POLL = 0.5
+# 两次「全量拉取任务列表」之间的最长间隔。
+# 已确认客户端没有任务列表推送：官方任务面板自己也是每 5 秒调一次 getTaskList
+# （PFmlRaceTaskPanel._initData 里 setInterval(..., 5e3)）。服务端推送只覆盖
+# 自己的参赛信息/战绩（fmlRaceUsrInfoMap、fmlRaceUsrRcdMap）和赛程批次。
+# 这里用 60 秒兜底刷新一次，既能较快发现别人放弃后回到可认领状态的任务，
+# 又只有官方面板轮询频率的 1/12，不会形成异常请求量。
+RACE_LIST_REFRESH = 60.0
+# 快档：发现任务列表有变化（别人认领/放弃、自己提交）后，短时间按官方面板的
+# 5 秒频率刷新，及时接住被退回的任务；每次快档只持续 2 分钟。
+FAST_POLL = 5.0
+FAST_HOLD_SEC = 120.0
+# 每小时快档额度：避免 24 小时一直 5 秒轮询，退化成高风险的高频请求
+FAST_BUDGET_SEC = 900.0
+# 到点后再给服务端一点延迟余量，避免卡在开出前几百毫秒反复请求
+WAKE_MARGIN_SEC = 1.2
 # 默认分值阈值（可被命令行 --race-score 覆盖）
 SCORE_MIN = 20
 # 「收获 X 朵 Y」类任务
@@ -137,15 +146,19 @@ def _write_state(mine=None, quota: int = 0, status: int = 0, note: str = "") -> 
 _next_at = 0.0
 _no_stats_logged = False
 _outside_logged = False
-_imminent_until = 0.0
-_imminent_log_at = 0.0
-_imminent_target_ms = 0
+# 下一次需要唤醒主循环去拉任务列表的时刻（本地倒计时，不轮询服务器）
+_race_wake_at = 0.0
+_wake_target_ms = 0
+_wake_log_at = 0.0
+_fast_until = 0.0           # 快档截止时间
+_fast_used = 0.0            # 本小时已使用的快档秒数
+_fast_budget_start = 0.0    # 当前额度窗口起点
+_fast_budget_logged = 0.0   # 额度用尽日志的窗口起点，避免重复刷屏
+_last_list_sig = None       # 上一次任务列表指纹，用于发现「列表有变化」
 # 已认领任务只在首次发现/变化时提示一次，轮询监测不重复刷屏
 _paused_ms_id = 0
 # 当前认领中的鲜花收获任务：{花 id: 还差多少朵}，供种花模块优先安排地块
 _plant_demand: dict[int, int] = {}
-# 独占期间每隔多久输出一次心跳日志，避免看起来像卡死
-IMMINENT_LOG_SEC = 60.0
 # 无任务可认领时，任务列表摘要日志的最小间隔（避免每轮刷屏）
 SUMMARY_LOG_SEC = 600.0
 _last_summary_at = 0.0
@@ -616,7 +629,6 @@ def _gate_window() -> bool:
     if allowed:
         _outside_logged = False
         return True
-    _set_imminent(0.0)
     if not _outside_logged:
         core.log(f"  [公会竞赛] 当前不在执行时段（{_window_text}），"
                  f"{start:%m-%d %H:%M} 再开始")
@@ -625,25 +637,80 @@ def _gate_window() -> bool:
     return False
 
 
-def _set_imminent(until_ts: float) -> bool:
-    """记录「最早任务即将开出」的截止时间；返回本次是否刚进入独占状态"""
-    global _imminent_until
-    was = time.time() < _imminent_until
-    _imminent_until = until_ts
-    return (not was) and time.time() < until_ts
-
-
-def is_imminent() -> bool:
-    """最早任务是否在 2 分钟内开出（是则暂停其他一切功能）"""
-    return time.time() < _imminent_until
-
-
 def _next_appear_ms(tasks: list) -> int:
     """任务列表里最早一个「尚未开出」任务的 appearTime（毫秒），没有则 0"""
     now_ms = time.time() * 1000
     future = [(t.get("appearTime") or 0) for t in tasks
               if (t.get("appearTime") or 0) > now_ms]
     return min(future) if future else 0
+
+
+def cap_wait(wait: float) -> float:
+    """把主循环的等待时间截到竞赛下一次唤醒时刻；没安排唤醒则原样返回"""
+    if _race_wake_at <= 0:
+        return wait
+    left = _race_wake_at - time.time() - 0.3
+    return max(0.0, min(wait, left))
+
+
+def is_imminent() -> bool:
+    """下一次竞赛唤醒已进入 2 秒内：主循环只跑竞赛+收花，避免被长任务拖过开窗"""
+    return _race_wake_at > 0 and 0 <= _race_wake_at - time.time() <= 2.0
+
+
+def _fast_budget_left(now: float) -> float:
+    """本小时还能用多少秒快档；跨小时后自动重置"""
+    global _fast_used, _fast_budget_start
+    if now - _fast_budget_start >= 3600:
+        _fast_budget_start = now
+        _fast_used = 0.0
+    return FAST_BUDGET_SEC - _fast_used
+
+
+def _start_fast(reason: str) -> None:
+    """任务列表出现变化时进入 5 秒快档（每次 2 分钟，每小时有总额度）"""
+    global _fast_until
+    now = time.time()
+    if _fast_budget_left(now) <= 0:
+        return
+    already = now < _fast_until
+    _fast_until = max(_fast_until, now + FAST_HOLD_SEC)
+    if not already:
+        core.log(f"  [公会竞赛] {reason}，切 {int(FAST_POLL)} 秒快档 "
+                 f"{int(FAST_HOLD_SEC)} 秒（本小时剩余额度 "
+                 f"{int(_fast_budget_left(now))} 秒）")
+
+
+def _list_sig(tasks: list) -> tuple:
+    """任务列表指纹：msId + 认领人 + 进度 + 开出时间，用来判断列表是否有变化"""
+    return tuple(sorted((t.get("msId"), t.get("uid"), t.get("finishCnt"),
+                         t.get("targetCnt"), t.get("appearTime")) for t in tasks))
+
+
+def _schedule_by_appear(next_ms: int, now_ms: int) -> float:
+    """按任务 appearTime 安排下一次唤醒：到点才拉列表，快档期间 5 秒一拉"""
+    global _next_at, _race_wake_at, _fast_used, _fast_budget_logged
+    now = time.time()
+    if next_ms and next_ms > now_ms:
+        base = (next_ms - now_ms) / 1000.0
+        # 局距太远时中途拉一次列表，用于发现别人认领/放弃后变化的任务
+        delay = base + WAKE_MARGIN_SEC if base <= RACE_LIST_REFRESH else RACE_LIST_REFRESH
+    else:
+        delay = RACE_LIST_REFRESH
+    # 快档：只缩短等待，不超过快档截止时间；按实际使用的秒数扣额度
+    if now < _fast_until:
+        left_budget = _fast_budget_left(now)
+        if left_budget > 0:
+            fast = min(FAST_POLL, max(1.0, _fast_until - now))
+            if delay > fast:
+                _fast_used += fast
+                delay = fast
+        elif now - _fast_budget_logged >= 3600:
+            _fast_budget_logged = now
+            core.log(f"  [公会竞赛] 本小时快档额度已用完，回到 {int(RACE_LIST_REFRESH)} 秒基线")
+    _race_wake_at = now + max(1.0, delay)
+    _next_at = _race_wake_at
+    return _race_wake_at
 
 
 def _load_owned_flowers() -> dict:
@@ -846,7 +913,8 @@ def _do_flower_art(page, vase_id: int, need: int) -> int:
 
 def do_race(page, args) -> int:
     """公会竞赛：任务倒计时结束后，自动认领满足条件的鲜花/订单/珍珠任务"""
-    global _next_at, _imminent_log_at, _imminent_target_ms, _paused_ms_id, _plant_demand
+    global _next_at, _race_wake_at, _wake_target_ms, _wake_log_at, _paused_ms_id, _plant_demand
+    global _last_list_sig
     global _last_summary_at
     # 命令行 --race-score N 就是严格执行的阈值：只接 > N 分的任务，不再回落默认值
     min_score = int(getattr(args, "race_score", SCORE_MIN))
@@ -873,6 +941,7 @@ def do_race(page, args) -> int:
     now = time.time()
     if now < _next_at:
         return 0
+    _race_wake_at = 0.0     # 本轮会重新决定下一次唤醒时间
     if not _gate_window():
         _write_state(note="当前不在执行时段")
         return 0
@@ -887,7 +956,6 @@ def do_race(page, args) -> int:
     # 即使停在好友/活动等子场景，也能正常读任务列表和认领，不再跳过。
     if not st.get("raceOpen"):
         _next_at = now + IDLE_INTERVAL
-        _set_imminent(0.0)
         core.log("  [公会竞赛] 当前没有进行中的竞赛，稍后再看")
         _write_state(mine=[], quota=st.get("quota"), status=st.get("status"),
                      note="当前没有进行中的竞赛")
@@ -896,7 +964,6 @@ def do_race(page, args) -> int:
         return 0
     if st.get("status") != 2:
         _next_at = now + IDLE_INTERVAL
-        _set_imminent(0.0)
         core.log(f"  [公会竞赛] 竞赛不在进行阶段（status={st.get('status')}），稍后再看")
         _write_state(mine=[], quota=st.get("quota"), status=st.get("status"),
                      note="竞赛不在进行阶段")
@@ -908,7 +975,6 @@ def do_race(page, args) -> int:
     # 真正的「无资格」以服务端返回「没有参赛资格」为准（见下方任务列表分支）。
     if st.get("qual") is False:
         _next_at = now + 600.0
-        _set_imminent(0.0)
         _write_state(quota=st.get("quota"), status=st.get("status"),
                      note="暂未查到本赛期参赛记录，10 分钟后再确认")
         core.log("  [公会竞赛] 暂未查到本赛期参赛记录，10 分钟后再确认（不自动关闭开关）")
@@ -920,13 +986,15 @@ def do_race(page, args) -> int:
         off.add(UPGRADE_TASK_TYPE)
         off_types = frozenset(off)
 
-    # 临近开出时用更短超时，避免一次慢请求把整个开窗拖过去
-    data = page.evaluate(RACE_TASKS_JS, 4000 if is_imminent() else 8000) or {}
+    ban = core.check_ban(page)
+    if ban:
+        core.log(f"  [风控] 检测到异常提示：{ban} —— 立即停止挂机", mod="风控")
+        core.STOP = True
+        return 0
+    data = page.evaluate(RACE_TASKS_JS, 8000) or {}
     if not data.get("ok"):
         reason = data.get("reason") or "任务列表读取失败"
-        # 独占期间高频重试，超时日志只记一次，避免 0.5 秒一条刷屏
-        if not (data.get("timeout") and is_imminent()):
-            core.log(f"  [公会竞赛] {reason}")
+        core.log(f"  [公会竞赛] {reason}")
         _write_state(note=reason)
         if _NO_QUAL_TEXT in reason:
             # 服务端直接告知没有参赛资格：关闭开关，不再反复尝试
@@ -936,21 +1004,21 @@ def do_race(page, args) -> int:
             return 0
         if data.get("timeout"):
             core.note_rqst(False)   # 请求层挂死时交给主循环重载自愈
-            if is_imminent():
-                # 开窗时刻列表超时：继续独占并续期，绝不能让种花等模块
-                # 在这一瞬间切场景/占住主循环，否则必然错过开出的任务
-                _set_imminent(max(_imminent_until, now + 15.0))
-                _next_at = now + IMMINENT_POLL
-            else:
-                _next_at = now + 2.0
+            _next_at = now + 30.0
         elif reason.startswith("任务列表读取失败"):
-            _next_at = now + 10.0   # 服务端明确报错，稍后重试
+            core.note_denied("竞赛任务列表读取失败")
+            _next_at = now + 60.0   # 服务端明确报错，稍后重试
         else:
             _next_at = now + 5.0    # 接口/场景未就绪，快速重试
         return 0
 
     tasks = data.get("tasks") or []
     core.note_rqst(True)        # 任务列表成功拿到回包，说明请求层正常，清掉无回包计数
+    # 列表有变化（别人认领/放弃、自己提交后消失）时切 5 秒快档，及时抢退回的任务
+    sig = _list_sig(tasks)
+    if _last_list_sig is not None and sig != _last_list_sig:
+        _start_fast("任务列表有变化")
+    _last_list_sig = sig
     now_ms = data.get("now") or int(time.time() * 1000)
     my_uid = data.get("myUid") or 0
     mine_tasks = [t for t in tasks if my_uid and t.get("uid") == my_uid]
@@ -965,7 +1033,6 @@ def do_race(page, args) -> int:
         _next_at = until
         _paused_ms_id = 0
         _plant_demand = {}
-        _set_imminent(0.0)
         core.log(f"  [公会竞赛] 本周可接任务已用完（剩余 0），竞赛任务暂停至 "
                  f"{datetime.fromtimestamp(until):%m-%d %H:%M}（下赛季开始）")
         _write_state(mine=[], quota=0, status=st.get("status"),
@@ -988,6 +1055,8 @@ def do_race(page, args) -> int:
             core.log(f"  [公会竞赛] 已提交任务 {_task_label(t)}")
         else:
             core.log(f"  [公会竞赛] 提交 {_task_label(t)} 失败：{r.get('err') or '未知错误'}")
+    if submitted:
+        _start_fast(f"已提交 {submitted} 个任务")
 
     if args.dry_run:
         ready = [t for t in tasks if (t.get("appearTime") or 0) <= now_ms]
@@ -1021,8 +1090,8 @@ def do_race(page, args) -> int:
                 demand[fid] = demand.get(fid, 0) + left_cnt
     _plant_demand = demand
     if mine:
-        _next_at = 0.0          # 不独占：下一轮（30 秒）继续刷新，等它完成/消失
-        _set_imminent(0.0)      # 已有认领中的任务，不独占主循环
+        _next_at = time.time() + RACE_INTERVAL   # 60 秒后刷新进度，等它完成/消失
+        _race_wake_at = _next_at
         # 认领中的鲜花任务如果是自己还没有的品种（例如在游戏里手动接的任务），
         # 明确提示用户确认，不要按缺省产量去猜着安排种植
         for t in mine:
@@ -1076,35 +1145,24 @@ def do_race(page, args) -> int:
     next_ms = _next_appear_ms(tasks)
     left = (next_ms - now_ms) / 1000.0 if next_ms else None
 
-    # 没有可认领任务，且最早任务 2 分钟内开出：本轮只跑竞赛，0.5 秒后再刷新
-    if not picks and left is not None and left <= IMMINENT_SEC:
-        left = max(0.0, left)
-        newly = _set_imminent(next_ms / 1000.0 + IMMINENT_HOLD_SEC)
-        _next_at = time.time() + IMMINENT_POLL
-        now_ts = time.time()
-        if newly:
-            _imminent_log_at = now_ts
-            _imminent_target_ms = next_ms
-            core.log(f"  [公会竞赛] 最近的任务 {core.fmt_secs(int(left))} 后开出，"
-                     f"本轮起暂停一切其他任务，每秒刷新竞赛任务列表")
-        elif next_ms != _imminent_target_ms:
-            # 上一个任务已开出，独占继续跟踪下一个最近任务
-            _imminent_log_at = now_ts
-            _imminent_target_ms = next_ms
-            core.log(f"  [公会竞赛] 独占跟踪下一个任务："
-                     f"{core.fmt_secs(int(left))} 后开出")
-        elif now_ts - _imminent_log_at >= IMMINENT_LOG_SEC:
-            _imminent_log_at = now_ts
-            core.log(f"  [公会竞赛] 独占刷新中，最近的任务 "
-                     f"{core.fmt_secs(int(left))} 后开出")
-        return 0
+    # 任务列表自带 appearTime（服务端下发），不需要在倒计时期间反复拉列表：
+    # 按本地倒计时睡到开出点，到点才拉一次任务列表并立即认领。
+    if not picks and next_ms:
+        _schedule_by_appear(next_ms, now_ms)
+        if next_ms != _wake_target_ms or time.time() - _wake_log_at >= SUMMARY_LOG_SEC:
+            _wake_target_ms = next_ms
+            _wake_log_at = time.time()
+            mode = (f"{int(FAST_POLL)} 秒快档" if time.time() < _fast_until
+                    else f"{int(RACE_LIST_REFRESH)} 秒基线")
+            core.log(f"  [公会竞赛] 最近任务 {core.fmt_secs(int(max(0, left)))} 后开出，"
+                     f"本地倒计时等待（{mode}刷新）")
+        return submitted
 
-    was_imminent = time.time() < _imminent_until
-    _set_imminent(0.0)
-    _imminent_target_ms = 0
-    _next_at = 0.0      # 不独占：下一轮（30 秒）继续刷新，及时看到别人提交后刷出的新任务
-    if was_imminent:
-        core.log("  [公会竞赛] 独占结束，恢复其他任务")
+    if not picks:
+        # 没有待开出的任务：5 分钟拉一次，等别人提交后刷出的新任务
+        _schedule_by_appear(0, now_ms)
+    else:
+        _race_wake_at = 0.0
     quota = st.get("quota")
     # 有可认领任务时必打；否则最多 10 分钟打一次摘要，避免每轮刷屏
     if picks or time.time() - _last_summary_at >= SUMMARY_LOG_SEC:
@@ -1119,7 +1177,6 @@ def do_race(page, args) -> int:
         return submitted
     if quota is not None and quota <= 0:
         core.log("  [公会竞赛] 本周可接任务已用完，跳过认领")
-        _set_imminent(0.0)
         _next_at = now + IDLE_INTERVAL
         return submitted
 
@@ -1162,10 +1219,11 @@ def do_race(page, args) -> int:
                 _TAKE_FAIL_AT[mid] = time.time() + _TAKE_FAIL_TTL
             core.log(f"  [公会竞赛] 认领失败 {_task_label(t) if t else r.get('msId')}："
                      f"{r.get('err') or '未知错误'}（{int(_TAKE_FAIL_TTL)} 秒内不再重试）")
-    # 认领成功后进入暂停状态，但下一轮（30 秒）仍要刷新，及时发现临时新任务
+    # 认领成功后 60 秒再拉一次列表，既能看到任务进度，也不会高频请求
     if acted:
         core.log("  [公会竞赛] 认领成功，暂停竞赛任务直到该任务完成")
-        _set_imminent(0.0)      # 任务已认领，其他功能恢复运行
-    _next_at = 0.0
+        _start_fast("认领任务后")
+    _race_wake_at = time.time() + RACE_INTERVAL
+    _next_at = _race_wake_at
 
     return acted + submitted

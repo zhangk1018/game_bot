@@ -399,6 +399,8 @@ def do_orders(page, args) -> int:
         if not res.get("ok"):
             reason = res.get("reason") or "未知原因"
             core.log(f"  顾客单 npc={npc} 跳过：{reason}")
+            if "5000" in reason:
+                core.note_denied("顾客单交付/制作 code=5000")
             if "花材不足" in reason or "缺少花艺配方" in reason:
                 # 缺花材/无配方短期内不会恢复，冷却 10 分钟避免反复尝试
                 _craft_cooldown[npc] = time.time() + CRAFT_COOLDOWN_SEC

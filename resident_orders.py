@@ -943,6 +943,8 @@ def _do_normal(page, items: list, budget: int) -> int:
         else:
             why = res.get("err") or "超时"
             core.log(f"  普通居民单 交付失败（订单 {box}）：{why}")
+            if "5000" in str(why):
+                core.note_denied("普通居民单交付 code=5000")
             if "今日完成订单次数已达上限" in why:
                 _LIMIT_UNTIL["normal"] = _next_midnight_ts()
                 break
@@ -1096,6 +1098,8 @@ def do_orders(page, args) -> int:
         else:
             why = res.get("err") or "超时"
             core.log(f"  {kind} 交付失败：{why}")
+            if "5000" in str(why):
+                core.note_denied(f"{kind}交付 code=5000")
             if "今日完成订单次数已达上限" in why:
                 _LIMIT_UNTIL[key] = _next_midnight_ts()
                 _note_limit(key, kind, enabled)

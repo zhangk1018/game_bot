@@ -283,6 +283,8 @@ def do_racks(page, args) -> int:
             core.log(f"花架一键收取金币：{len(ready)} 台，合计约 {sum(r['money'] for r in ready)}")
         else:
             core.log(f"花架收金币失败：{res.get('err') or '超时'}")
+            if "5000" in str(res.get("err") or ""):
+                core.note_denied("花架收金币 code=5000")
         page.wait_for_timeout(800)
         # 收取后满台会变成空台，重新读一次状态，避免用旧快照漏掉可上架的台
         fresh = read_racks(page)
