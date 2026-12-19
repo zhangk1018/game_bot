@@ -1,7 +1,7 @@
 {
   "has_fml": true,
   "mb_ready": true,
-  "mature": 30,
+  "mature": 105,
   "land_count": 15,
   "interval_min": 120,
   "lands": [
@@ -10,151 +10,151 @@
       "lvl": 10,
       "flwId": 23736,
       "name": "蓝星眼琉璃草",
-      "mature": 2,
+      "mature": 7,
       "stock": 36,
       "cycle": 600,
-      "nextAt": 1797489887230
+      "nextAt": 1797647687230
     },
     {
       "id": 2,
       "lvl": 10,
       "flwId": 23736,
       "name": "蓝星眼琉璃草",
-      "mature": 2,
+      "mature": 7,
       "stock": 36,
       "cycle": 600,
-      "nextAt": 1797489887230
+      "nextAt": 1797647687230
     },
     {
       "id": 3,
       "lvl": 10,
       "flwId": 23736,
       "name": "蓝星眼琉璃草",
-      "mature": 2,
+      "mature": 7,
       "stock": 36,
       "cycle": 600,
-      "nextAt": 1797489887230
+      "nextAt": 1797647687230
     },
     {
       "id": 4,
       "lvl": 10,
       "flwId": 23736,
       "name": "蓝星眼琉璃草",
-      "mature": 2,
+      "mature": 7,
       "stock": 36,
       "cycle": 600,
-      "nextAt": 1797489887230
+      "nextAt": 1797647687230
     },
     {
       "id": 5,
       "lvl": 10,
       "flwId": 23736,
       "name": "蓝星眼琉璃草",
-      "mature": 2,
+      "mature": 7,
       "stock": 36,
       "cycle": 600,
-      "nextAt": 1797489887230
+      "nextAt": 1797647687230
     },
     {
       "id": 6,
       "lvl": 10,
       "flwId": 23736,
       "name": "蓝星眼琉璃草",
-      "mature": 2,
+      "mature": 7,
       "stock": 36,
       "cycle": 600,
-      "nextAt": 1797489887230
+      "nextAt": 1797647687230
     },
     {
       "id": 7,
       "lvl": 10,
       "flwId": 23736,
       "name": "蓝星眼琉璃草",
-      "mature": 2,
+      "mature": 7,
       "stock": 36,
       "cycle": 600,
-      "nextAt": 1797489887230
+      "nextAt": 1797647687230
     },
     {
       "id": 8,
       "lvl": 10,
       "flwId": 23736,
       "name": "蓝星眼琉璃草",
-      "mature": 2,
+      "mature": 7,
       "stock": 36,
       "cycle": 600,
-      "nextAt": 1797489887230
+      "nextAt": 1797647687230
     },
     {
       "id": 9,
       "lvl": 10,
       "flwId": 23736,
       "name": "蓝星眼琉璃草",
-      "mature": 2,
+      "mature": 7,
       "stock": 36,
       "cycle": 600,
-      "nextAt": 1797489887230
+      "nextAt": 1797647687230
     },
     {
       "id": 10,
       "lvl": 10,
       "flwId": 23733,
       "name": "花阶聆音",
-      "mature": 2,
+      "mature": 7,
       "stock": 36,
       "cycle": 600,
-      "nextAt": 1797489733242
+      "nextAt": 1797648133242
     },
     {
       "id": 11,
       "lvl": 10,
       "flwId": 23733,
       "name": "花阶聆音",
-      "mature": 2,
+      "mature": 7,
       "stock": 36,
       "cycle": 600,
-      "nextAt": 1797489733242
+      "nextAt": 1797648133242
     },
     {
       "id": 12,
       "lvl": 10,
       "flwId": 23733,
       "name": "花阶聆音",
-      "mature": 2,
+      "mature": 7,
       "stock": 36,
       "cycle": 600,
-      "nextAt": 1797489733242
+      "nextAt": 1797648133242
     },
     {
       "id": 13,
       "lvl": 10,
       "flwId": 23733,
       "name": "花阶聆音",
-      "mature": 2,
+      "mature": 7,
       "stock": 36,
       "cycle": 600,
-      "nextAt": 1797489733242
+      "nextAt": 1797648133242
     },
     {
       "id": 14,
       "lvl": 10,
       "flwId": 23733,
       "name": "花阶聆音",
-      "mature": 2,
+      "mature": 7,
       "stock": 36,
       "cycle": 600,
-      "nextAt": 1797489733242
+      "nextAt": 1797648133242
     },
     {
       "id": 15,
       "lvl": 10,
       "flwId": 23733,
       "name": "花阶聆音",
-      "mature": 2,
+      "mature": 7,
       "stock": 36,
       "cycle": 600,
-      "nextAt": 1797489733242
+      "nextAt": 1797648133242
     }
   ],
-  "updated_at": "2026-12-17 14:41:57"
+  "updated_at": "2026-12-19 10:34:28"
 }

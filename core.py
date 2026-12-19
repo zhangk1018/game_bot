@@ -63,7 +63,11 @@ _ban_cache = {"at": 0.0, "text": ""}
 # ---- 健康监控 / 僵死检测 ----
 STALL_WARN = float(os.environ.get("GAME_BOT_STALL_WARN_SEC", 300))       # 主循环无推进告警
 MODULE_WARN = float(os.environ.get("GAME_BOT_MODULE_WARN_SEC", 180))     # 单模块执行超时告警
-MEM_ALERT_MB = float(os.environ.get("GAME_BOT_MEM_ALERT_MB", 2400))      # 合计内存告警阈值
+# 8GB 机器实测（135 次采样）：Chrome 常驻 2.4~2.8GB，中位 2523MB、P90 2921MB、最高 3635MB，
+# 这个区间系统内存仍有 ~50% 富余、pageout 基本不动，属于正常水位；
+# 真正开始吃紧是 3.2GB 以上（swap 接近 3GB 上限、开始频繁换页），
+# 所以告警线定在 3000MB（与重启线对齐），不再对 2.4~2.8GB 的常态占用误报。
+MEM_ALERT_MB = float(os.environ.get("GAME_BOT_MEM_ALERT_MB", 3000))      # 合计内存告警阈值
 MEM_RESTART_MB = float(os.environ.get("GAME_BOT_MEM_RESTART_MB", 3000))  # 内存硬阈值：重启浏览器
 MEM_RESTART_HARD_MB = float(os.environ.get("GAME_BOT_MEM_RESTART_HARD_MB", 3600))  # 绝对上限
 # 只看 RSS 会在系统内存有富余时误重启；要求系统确实在换页（swap 已用超过该值）
@@ -72,6 +76,8 @@ SWAP_RESTART_MB = float(os.environ.get("GAME_BOT_SWAP_RESTART_MB", 1500))
 PROC_GC_MB = float(os.environ.get("GAME_BOT_PROC_GC_MB", 300))
 CPU_ALERT = float(os.environ.get("GAME_BOT_CPU_ALERT", 90))              # CPU 告警阈值（按核归一）
 HEALTH_FILE = LOG_DIR / "health_state.json"
+MEM_HISTORY = LOG_DIR / "mem_history.jsonl"     # 分钟级内存轨迹，供阈值调参
+_MEM_HIST = {"minute": "", "count": 0}
 
 _HEALTH = {
     "module": "",              # 当前正在执行的模块
@@ -1367,6 +1373,7 @@ def ad_delay(page=None, lo: float = AD_DELAY_MIN, hi: float = AD_DELAY_MAX) -> f
 def connect_with_retry(sess: Session, retry: float = 2.0):
     """首次连接允许无限重试（Chrome 没开/游戏页没开时不退出）；端口不通时反复尝试拉起 Chrome"""
     bad = 0   # 端口能连上、但 CDP 会话建不起来的连续次数
+    first_bad_at = 0.0
     while not STOP:
         try:
             return sess.open()
@@ -1374,18 +1381,25 @@ def connect_with_retry(sess: Session, retry: float = 2.0):
             log(f"连接 CDP 失败：{e!r}", mod="自愈")
             bad += 1
             if cdp_ready(2):
-                # 端口活着但会话创建失败（常见于 Chrome 浏览器进程半死）：
-                # 连续几次都这样就直接杀掉重开，否则会无限重试卡死
-                if bad >= 2:
-                    log("调试端口可连但会话创建失败，重启 Chrome", mod="自愈")
+                # 端口活着但会话建不起来：Chrome 在加载游戏时 IO 很忙，ws 握手会排队，
+                # 保存配置/重启挂机后立刻重连时很常见。以前 2 次失败就杀浏览器，
+                # 结果把好好的 Chrome 重启掉、游戏页重载 30~60s。这里改成先耐心重试：
+                # 连续失败且持续 90s 以上才认为浏览器进程真挂了。
+                if not first_bad_at:
+                    first_bad_at = time.time()
+                waited = time.time() - first_bad_at
+                if bad >= 6 and waited >= 90:
+                    log("调试端口可连但会话持续创建失败，重启 Chrome", mod="自愈")
                     kill_chrome()
                     bad = 0
+                    first_bad_at = 0.0
                     launch_chrome()
                     continue
-                log(f"{int(retry)}s 后重试连接", mod="自愈")
-                sleep(retry)
+                log(f"{int(retry)}s 后重试连接（端口正常，游戏可能正在加载，已等 {int(waited)}s）", mod="自愈")
+                sleep(min(max(retry, 2.0), 5.0))
                 continue
             bad = 0
+            first_bad_at = 0.0
             if ensure_chrome():
                 continue
             log(f"{int(retry)}s 后重试连接", mod="自愈")
@@ -1525,6 +1539,31 @@ def _write_health(rss_mb: float, cpu_pct: float, swap_mb=None) -> None:
         os.replace(tmp, HEALTH_FILE)
     except OSError:
         pass
+    # 分钟级留一条内存轨迹：告警日志只在超阈值时才写，平时没有基线，
+    # 事后没法判断"多少 MB 开始出问题"，这里补上（文件超长自动裁剪）
+    minute = time.strftime("%Y-%m-%d %H:%M")
+    if minute != _MEM_HIST["minute"]:
+        _MEM_HIST["minute"] = minute
+        try:
+            with open(MEM_HISTORY, "a", encoding="utf-8") as f:
+                f.write(json.dumps({"t": minute, "rss": round(rss_mb, 1),
+                                    "swap": round(swap_mb, 1) if swap_mb is not None else None,
+                                    "cpu": round(cpu_pct, 1)}, ensure_ascii=False) + "\n")
+            _MEM_HIST["count"] += 1
+            if _MEM_HIST["count"] % 500 == 0:
+                _trim_mem_history()
+        except OSError:
+            pass
+
+
+def _trim_mem_history(keep: int = 3000) -> None:
+    """内存轨迹只留最近 keep 条，避免长期跑下来无限增长"""
+    try:
+        lines = MEM_HISTORY.read_text(encoding="utf-8").splitlines()
+        if len(lines) > keep:
+            MEM_HISTORY.write_text("\n".join(lines[-keep:]) + "\n", encoding="utf-8")
+    except OSError:
+        pass
 
 
 def stall_watch() -> None:
@@ -1595,7 +1634,8 @@ def _health_loop() -> None:
         if rss >= MEM_ALERT_MB and now - last_mem_alert > 1800:
             last_mem_alert = now
             log(f"内存占用 {rss:.0f}MB（程序 {proc_mb:.0f}MB + Chrome {chrome_mb:.0f}MB），"
-                f"超过告警阈值 {MEM_ALERT_MB:.0f}MB", mod="健康监控")
+                f"超过告警阈值 {MEM_ALERT_MB:.0f}MB；连续 3 次超过 "
+                f"{MEM_RESTART_MB:.0f}MB 且系统在换页时会重启浏览器", mod="健康监控")
 
         swap_mb = _swap_used_mb()
         if rss >= MEM_RESTART_MB:

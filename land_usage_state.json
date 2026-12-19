@@ -1,105 +1,15 @@
 {
-  "updated_at": "2026-12-17 14:41:43",
+  "updated_at": "2026-12-19 10:34:31",
   "total": 64,
   "rows": [
     {
-      "flowerId": 23067,
-      "name": "淡粉矮牵牛",
-      "growSec": 600,
-      "growTime": "10:00",
-      "plots": 4,
-      "remainingSec": 61,
+      "flowerId": 23733,
+      "name": "花阶聆音",
+      "growSec": 2100,
+      "growTime": "35:00",
+      "plots": 64,
+      "remainingSec": 327,
       "leftCnt": 1
-    },
-    {
-      "flowerId": 23024,
-      "name": "水仙花",
-      "growSec": 920,
-      "growTime": "15:20",
-      "plots": 4,
-      "remainingSec": 158,
-      "leftCnt": 2
-    },
-    {
-      "flowerId": 23735,
-      "name": "琵琶弦韵",
-      "growSec": 1925,
-      "growTime": "32:05",
-      "plots": 24,
-      "remainingSec": 171,
-      "leftCnt": 1
-    },
-    {
-      "flowerId": 23025,
-      "name": "非洲菊",
-      "growSec": 960,
-      "growTime": "16:00",
-      "plots": 4,
-      "remainingSec": 266,
-      "leftCnt": 2
-    },
-    {
-      "flowerId": 23073,
-      "name": "白鹤芋",
-      "growSec": 1160,
-      "growTime": "19:20",
-      "plots": 4,
-      "remainingSec": 411,
-      "leftCnt": 3
-    },
-    {
-      "flowerId": 23072,
-      "name": "红鹤芋",
-      "growSec": 1080,
-      "growTime": "18:00",
-      "plots": 4,
-      "remainingSec": 477,
-      "leftCnt": 2
-    },
-    {
-      "flowerId": 23028,
-      "name": "黄马蹄莲",
-      "growSec": 1080,
-      "growTime": "18:00",
-      "plots": 4,
-      "remainingSec": 477,
-      "leftCnt": 2
-    },
-    {
-      "flowerId": 23031,
-      "name": "紫色风信子",
-      "growSec": 1200,
-      "growTime": "20:00",
-      "plots": 4,
-      "remainingSec": 609,
-      "leftCnt": 3
-    },
-    {
-      "flowerId": 23068,
-      "name": "明黄矮牵牛",
-      "growSec": 800,
-      "growTime": "13:20",
-      "plots": 4,
-      "remainingSec": 673,
-      "leftCnt": 1
-    },
-    {
-      "flowerId": 23022,
-      "name": "鹤望兰",
-      "growSec": 840,
-      "growTime": "14:00",
-      "plots": 4,
-      "remainingSec": 824,
-      "leftCnt": 1
-    },
-    {
-      "flowerId": 23035,
-      "name": "嫩黄风信子",
-      "growSec": 1360,
-      "growTime": "22:40",
-      "plots": 4,
-      "remainingSec": 1047,
-      "leftCnt": 3
     }
   ]
 }

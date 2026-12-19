@@ -284,6 +284,19 @@ MODULES = [
         ],
     },
     {
+        "id": "antmoving",
+        "name": "行蚁搬画",
+        "tag": "游戏",
+        "group": "game",
+        "priority": 12,
+        "custom": "antmoving",
+        "no_switch": True,
+        "params": [
+            {"key": "games", "label": "本次自动游玩局数", "type": "number",
+             "min": 1, "max": 50, "default": 1},
+        ],
+    },
+    {
         "id": "ads",
         "name": "弹窗清理",
         "tag": "其他",

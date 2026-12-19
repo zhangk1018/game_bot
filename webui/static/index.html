@@ -39,7 +39,7 @@
   header{
     height:64px;display:flex;align-items:center;gap:18px;padding:0 20px;
     background:linear-gradient(180deg, rgba(23,37,29,.92), rgba(16,26,20,.92));
-    border-bottom:1px solid var(--line);backdrop-filter:blur(8px);
+    border-bottom:1px solid var(--line);
   }
   .brand{display:flex;align-items:center;gap:10px;min-width:230px}
   .logo{
@@ -414,6 +414,7 @@ var GUILD = {};             // 公会地块状态（来自 guild_state.json）
 var FEAST = {};             // 巧手烹糕状态（来自 feast_state.json）
 var SPOOL = {};             // 梳丝引线自动游玩状态（来自 spool_auto.py）
 var MEOW = {};              // 喵铺消消自动游玩状态（来自 meow_shop.py）
+var ANT = {};               // 行蚁搬画自动游玩状态（来自 ant_moving.py）
 var LAND_TOTAL = 0;         // 当前已拥有地块总数（来自 land_state.json）
 var SPEED_STATE = {};       // 加速卡状态：今日全部加速已用次数 + 拥有张数
 var CLEAN = {};             // Chrome 配置目录占用统计
@@ -478,28 +479,45 @@ document.addEventListener('visibilitychange', function(){
   if (typeof rerenderLogs === 'function') rerenderLogs();
 });
 
+function withTimeout(p, ms){
+  // 单个接口慢（比如 spool 状态要连一次游戏页）不该把整个页面卡成空白：
+  // 超过 ms 就先当 null 处理，页签/卡片先渲染出来，后续轮询再补数据
+  return Promise.race([p, new Promise(function(resolve){ setTimeout(function(){ resolve(null); }, ms); })]);
+}
+
 function init(){
-  Promise.all([fetchJSON('/api/config'), fetchJSON('/api/flowers'),
-               fetchJSON('/api/state'), fetchJSON('/api/water'),
-               fetchJSON('/api/shop/gift'), fetchJSON('/api/pearl/free'),
-               fetchJSON('/api/welfare'), fetchJSON('/api/racks'),
-               fetchJSON('/api/feast/state'), fetchJSON('/api/spool/status'),
-               fetchJSON('/api/meow/status'), fetchJSON('/api/cleanup'),
-               fetchJSON('/api/guild/state')])
+  Promise.all([fetchJSON('/api/config'),
+               withTimeout(fetchJSON('/api/flowers'), 3000),
+               withTimeout(fetchJSON('/api/state'), 3000),
+               withTimeout(fetchJSON('/api/water'), 3000),
+               withTimeout(fetchJSON('/api/shop/gift'), 3000),
+               withTimeout(fetchJSON('/api/pearl/free'), 3000),
+               withTimeout(fetchJSON('/api/welfare'), 3000),
+               withTimeout(fetchJSON('/api/racks'), 3000),
+               withTimeout(fetchJSON('/api/feast/state'), 3000),
+               withTimeout(fetchJSON('/api/spool/status'), 3000),
+               withTimeout(fetchJSON('/api/meow/status'), 3000),
+               withTimeout(fetchJSON('/api/cleanup'), 3000),
+               withTimeout(fetchJSON('/api/guild/state'), 3000),
+               withTimeout(fetchJSON('/api/ant/status'), 3000)])
     .then(function(res){
       var cfgRes = res[0], flowerRes = res[1], stateRes = res[2], waterRes = res[3],
           shopRes = res[4], pearlFreeRes = res[5], welfareRes = res[6], racksRes = res[7],
           feastRes = res[8], spoolRes = res[9], meowRes = res[10],
-          cleanRes = res[11], guildRes = res[12];
+          cleanRes = res[11], guildRes = res[12], antRes = res[13];
+      if (!cfgRes || !cfgRes.config){
+        toast('读取配置失败，请刷新页面重试');
+        return;
+      }
       CFG = cfgRes.config;
       CFG_MTIME = cfgRes.mtime || 0;
       SCHEMA = cfgRes.modules || [];
       LOG_MODULES = cfgRes.log_modules || [];
       GROUPS = cfgRes.groups || [];
       QUALITIES = cfgRes.qualities || [];
-      FLOWERS = flowerRes.flowers || {};
-      COUNTS = flowerRes.counts || {};
-      FLOWER_UPDATED = flowerRes.updated_at || '';
+      FLOWERS = (flowerRes && flowerRes.flowers) || {};
+      COUNTS = (flowerRes && flowerRes.counts) || {};
+      FLOWER_UPDATED = (flowerRes && flowerRes.updated_at) || '';
       WATER = (waterRes && waterRes.water) || {};
       SHOP_GIFT = (shopRes && shopRes.gift) || {};
       PEARL_FREE = (pearlFreeRes && pearlFreeRes.free) || {};
@@ -511,12 +529,13 @@ function init(){
       FEAST = (feastRes && feastRes.state) || {};
       SPOOL = spoolRes || {};
       MEOW = meowRes || {};
+      ANT = antRes || {};
       CLEAN = cleanRes || {};
       LAND_TOTAL = Number(cfgRes.land_total) || 0;
       renderTabs();
       render();
       renderModFilter();
-      applyState(stateRes);
+      applyState(stateRes || {});
       connectLogs();
       pollEvery(pollState, 2000);
       pollEvery(pollWater, 5000);
@@ -533,15 +552,24 @@ function init(){
       pollEvery(pollFeast, 5000);
       pollEvery(pollSpool, 30000);
       pollEvery(pollMeow, 30000);
+      pollEvery(pollAnt, 30000);
+      // 上面这几个接口可能因为超时先拿到 null，这里立刻补拉一次，数据到了自动刷新
+      pollSpool();
+      pollMeow();
+      pollAnt();
       pollEvery(loadSpeedState, 5000);
-      pollEvery(tickNextRound, 1000);
-      pollEvery(updateResidentBonusDom, 1000);
-      pollEvery(updateShopGiftDom, 1000);
-      pollEvery(updateWelfareDom, 1000);
-      pollEvery(updateRacksDom, 1000);
-      pollEvery(updatePearlPlacesDom, 1000);
-      pollEvery(updateGuildDom, 1000);
-      pollEvery(updateRaceDom, 1000);
+      // 8 个 1 秒级 UI 刷新合并成一个定时器：原来 8 个 setInterval 每秒把主线程
+      // 唤醒 8 次，叠加 5 秒级轮询和日志流，浏览器一忙点击就发钝
+      pollEvery(function(){
+        tickNextRound();
+        updateResidentBonusDom();
+        updateShopGiftDom();
+        updateWelfareDom();
+        updateRacksDom();
+        updatePearlPlacesDom();
+        updateGuildDom();
+        updateRaceDom();
+      }, 1000);
       pollResidentBonus();
       pollResidentState();
       pollCustomerState();
@@ -559,16 +587,28 @@ function init(){
 
 function renderTabs(){
   var el = $('tabs');
-  el.innerHTML = GROUPS.map(function(g){
-    return '<div class="tab' + (g[0] === currentGroup ? ' active' : '') +
-           '" data-g="' + g[0] + '">' + g[1] + '</div>';
-  }).join('');
-  el.querySelectorAll('.tab').forEach(function(tab){
-    tab.onclick = function(){
-      currentGroup = tab.dataset.g;
-      renderTabs();
-      render();
-    };
+  // 页签只建一次：以前每次点击都重写 innerHTML，鼠标按下/抬起之间节点被替换，
+  // 这次点击就丢了，表现为"点了没反应、要点两下"
+  if (el.dataset.built !== '1'){
+    el.innerHTML = GROUPS.map(function(g){
+      return '<div class="tab" data-g="' + g[0] + '">' + g[1] + '</div>';
+    }).join('');
+    el.querySelectorAll('.tab').forEach(function(tab){
+      tab.onclick = function(){
+        if (currentGroup === tab.dataset.g) return;
+        currentGroup = tab.dataset.g;
+        setActiveTab();
+        render();
+      };
+    });
+    el.dataset.built = '1';
+  }
+  setActiveTab();
+}
+
+function setActiveTab(){
+  $('tabs').querySelectorAll('.tab').forEach(function(t){
+    t.classList.toggle('active', t.dataset.g === currentGroup);
   });
 }
 
@@ -653,6 +693,9 @@ function statusText(m){
   }
   if (m.custom === 'meow'){
     return meowStatusText();
+  }
+  if (m.custom === 'antmoving'){
+    return antStatusText();
   }
   if (m.id === 'pearls'){
     return pearlsStatusText();
@@ -840,6 +883,7 @@ function cardHtml(m){
            : m.custom === 'feast' ? paramsHtml(m) + feastHtml()
            : m.custom === 'spool' ? spoolHtml()
            : m.custom === 'meow' ? meowHtml()
+           : m.custom === 'antmoving' ? antHtml()
            : m.custom === 'guild' ? guildHtml() + paramsHtml(m)
            : m.custom === 'package' ? packageHtml()
            : m.custom === 'cleanup' ? cleanupHtml()
@@ -1702,6 +1746,77 @@ function meowAction(action, btn){
   });
 }
 
+/* ================= 行蚁搬画（游戏） ================= */
+
+function antStatusText(){
+  var s = ANT || {};
+  if (!s.ok) return '未就绪';
+  if (s.running){
+    var txt = '运行中';
+    if (s.games_plan) txt += ' · 第 ' + Math.min((s.games_done || 0) + 1, s.games_plan) + '/' + s.games_plan + ' 局';
+    if (s.score) txt += ' · 本局 ' + s.score + ' 分';
+    if (s.items) txt += ' · 剩余 ' + s.items + ' 格';
+    if (s.vit !== undefined && s.vit !== null) txt += ' · 体力 ' + s.vit;
+    if (s.moves) txt += ' · 已上架 ' + s.moves + ' 箱';
+    if (s.note) txt += ' · ' + s.note;
+    return txt;
+  }
+  var out = '未开始';
+  if (s.games_done) out = '已完成 ' + s.games_done + ' 局';
+  if (s.note) out += ' · ' + s.note;
+  if (s.vit !== undefined && s.vit !== null) out += ' · 体力 ' + s.vit;
+  return out;
+}
+
+function antHtml(){
+  return '' +
+    '<div class="field full" style="flex-direction:row;align-items:center;gap:8px;flex-wrap:wrap">' +
+      '<button class="btn mini primary" data-role="ant-start">开始</button>' +
+      '<button class="btn mini" data-role="ant-stop">停止</button>' +
+      '<label style="font-size:12px;color:var(--text-faint)">局数 ' +
+        '<input id="antGames" type="number" min="1" max="50" value="1" ' +
+        'style="width:56px;margin-left:4px;padding:2px 4px;border-radius:4px;border:1px solid var(--border);background:transparent;color:inherit">' +
+      '</label>' +
+      '<span id="antStatus" style="font-size:12px;color:var(--text-faint)">' + esc(antStatusText()) + '</span>' +
+    '</div>';
+}
+
+function updateAntDom(){
+  var el = document.getElementById('antStatus');
+  if (el) el.textContent = antStatusText();
+  var head = document.querySelector(".card[data-id='antmoving'] .card-status");
+  var m = moduleById('antmoving');
+  if (head && m) head.textContent = statusText(m);
+}
+
+function pollAnt(){
+  fetchJSON('/api/ant/status').then(function(j){
+    if (!j) return;
+    ANT = j;
+    updateAntDom();
+  }).catch(function(){});
+}
+
+function antAction(action, btn){
+  if (btn){ btn.disabled = true; btn.dataset.busy = '1'; }
+  var body = '{}';
+  if (action === 'start'){
+    var inp = document.getElementById('antGames');
+    body = JSON.stringify({games: inp ? Number(inp.value) || 1 : 1});
+  }
+  fetchJSON('/api/ant/' + action, {method: 'POST', body: body}).then(function(j){
+    if (btn){ btn.disabled = false; btn.dataset.busy = '0'; }
+    toast(j.ok ? (j.msg || (action === 'stop' ? '已停止' : '已开始')) : ('失败：' + (j.error || '未知错误')));
+    ANT = j.ok ? j : {ok: false, note: j.error};
+    updateAntDom();
+    setTimeout(pollAnt, 1500);
+    setTimeout(pollAnt, 5000);
+  }).catch(function(err){
+    if (btn){ btn.disabled = false; btn.dataset.busy = '0'; }
+    toast('失败：' + err);
+  });
+}
+
 function spoolAction(action, btn){
   if (btn){ btn.disabled = true; btn.dataset.busy = '1'; }
   fetchJSON('/api/spool/' + action, {method: 'POST', body: '{}'}).then(function(j){
@@ -2149,6 +2264,14 @@ grid.addEventListener('click', function(e){
   }
   if (e.target.dataset.role === 'meow-stop'){
     meowAction('stop', e.target);
+    return;
+  }
+  if (e.target.dataset.role === 'ant-start'){
+    antAction('start', e.target);
+    return;
+  }
+  if (e.target.dataset.role === 'ant-stop'){
+    antAction('stop', e.target);
     return;
   }
   if (e.target.dataset.role === 'welfare-draw'){
@@ -2694,7 +2817,8 @@ saveBtn.onclick = function(){
     if (j.mtime) CFG_MTIME = j.mtime;
     // 保存已成功；渲染异常不能反过来报“保存失败”
     try { render(); } catch(e) { console.error('渲染失败', e); }
-    toast(j.restarting ? '配置已保存，正在重启以生效' : '配置已保存');
+    toast(j.restarting ? '配置已保存，正在重启以生效'
+                       : (j.hot ? '配置已保存，下一轮自动生效' : '配置已保存'));
     setTimeout(pollState, 800);
   }).catch(function(e){
     setBusy(false);
@@ -2939,7 +3063,7 @@ async function exportFlowers(btn){
 }
 
 /* ================= 日志 ================= */
-var logs = [], MAX = 1500, paused = false, level = 'all', mod = 'all', kw = '';
+var logs = [], MAX = 400, paused = false, level = 'all', mod = 'all', kw = '';
 var logHours = 24;          // 「运行日志」时间范围：最近 N 小时
 var logList = $('logList');
 

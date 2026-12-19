@@ -12,38 +12,38 @@
     },
     "garden": {
       "enabled": true,
-      "mode": "stock",
-      "plant_under": 3620,
+      "mode": "layout",
+      "plant_under": 370,
       "layout": [
         {
-          "quality": "华品",
-          "name": "粉冠",
-          "plots": 16
+          "quality": "仙品",
+          "name": "花阶聆音",
+          "plots": 64
         },
         {
-          "quality": "华品",
-          "name": "琵琶弦韵",
-          "plots": 32
+          "quality": "",
+          "name": "",
+          "plots": 0
         },
         {
-          "quality": "珍品",
-          "name": "粉红木槿花",
-          "plots": 4
+          "quality": "",
+          "name": "",
+          "plots": 0
         },
         {
-          "quality": "珍品",
-          "name": "梦紫郁金香",
-          "plots": 4
+          "quality": "",
+          "name": "",
+          "plots": 0
         },
         {
-          "quality": "珍品",
-          "name": "幽蓝绿绒蒿",
-          "plots": 4
+          "quality": "",
+          "name": "",
+          "plots": 0
         },
         {
-          "quality": "珍品",
-          "name": "胭粉音符花",
-          "plots": 4
+          "quality": "普品",
+          "name": "",
+          "plots": 0
         },
         {
           "quality": "珍品",
@@ -56,10 +56,10 @@
           "plots": 0
         }
       ],
-      "default_mode": "flower",
-      "default_quality": "华品",
-      "default_name": "琵琶弦韵",
-      "water": true,
+      "default_mode": "empty",
+      "default_quality": "仙品",
+      "default_name": "花阶聆音",
+      "water": false,
       "free_speedup": true
     },
     "shop": {
@@ -75,11 +75,12 @@
     },
     "residents": {
       "enabled": true,
-      "order_max": 350,
+      "order_max": 340,
       "types": [
         "satin",
         "decorate",
-        "team"
+        "team",
+        "normal"
       ]
     },
     "racks": {
@@ -121,6 +122,10 @@
       "enabled": true,
       "games": 1
     },
+    "antmoving": {
+      "enabled": true,
+      "games": 1
+    },
     "ads": {
       "enabled": true,
       "daily_ad": true,
@@ -145,7 +150,7 @@
       "gapMax": 12
     },
     "shareReward": {
-      "enabled": false,
+      "enabled": true,
       "maxPerRound": 2,
       "gapMin": 15,
       "gapMax": 20

@@ -1,50 +1,50 @@
 {
   "source": "世界",
   "hire_cap": 3,
-  "hire_item": 410,
-  "can_recv": 3460,
+  "hire_item": 370,
+  "can_recv": 2633,
   "places": [
     {
       "place_id": 1,
       "state": "劳动中",
-      "labor_uid": 36488815100693,
-      "name": "s693.种花的人",
-      "lvl": 40,
-      "labor_end_at": 1797493280140,
-      "labor_left": 3571,
-      "next_at": 1797489860140,
-      "can_recv": 1090,
-      "remain": 60,
-      "total": 120,
-      "make_num": 3
+      "labor_uid": 34738263100677,
+      "name": "s677.秋雨",
+      "lvl": 38,
+      "labor_end_at": 1797653948478,
+      "labor_left": 6275,
+      "next_at": 1797647829269,
+      "can_recv": 690,
+      "remain": 210,
+      "total": 240,
+      "make_num": 6
     },
     {
       "place_id": 2,
       "state": "劳动中",
-      "labor_uid": 31910733100655,
-      "name": "s655.雪舞",
-      "lvl": 53,
-      "labor_end_at": 1797493284505,
-      "labor_left": 3575,
-      "next_at": 1797489865141,
-      "can_recv": 1115,
-      "remain": 140,
+      "labor_uid": 8914951100364,
+      "name": "花艺师",
+      "lvl": 22,
+      "labor_end_at": 1797654111687,
+      "labor_left": 6438,
+      "next_at": 1797647812269,
+      "can_recv": 1093,
+      "remain": 252,
       "total": 280,
       "make_num": 7
     },
     {
       "place_id": 3,
       "state": "劳动中",
-      "labor_uid": 21388271100555,
-      "name": "s555.范涵菱",
-      "lvl": 36,
-      "labor_end_at": 1797493311672,
-      "labor_left": 3603,
-      "next_at": 1797489892141,
-      "can_recv": 1255,
-      "remain": 120,
-      "total": 240,
-      "make_num": 6
+      "labor_uid": 24905760100595,
+      "name": "s595.花花",
+      "lvl": 51,
+      "labor_end_at": 1797654728381,
+      "labor_left": 7055,
+      "next_at": 1797647709269,
+      "can_recv": 850,
+      "remain": 160,
+      "total": 160,
+      "make_num": 4
     },
     {
       "place_id": 4,
@@ -61,5 +61,5 @@
       "make_num": 0
     }
   ],
-  "updated_at": "2026-12-17 14:41:48"
+  "updated_at": "2026-12-19 10:34:33"
 }

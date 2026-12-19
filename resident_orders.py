@@ -442,7 +442,10 @@ def _try_ad(page, key: str, box_id=None):
     core.log(f"  {label} 需看广告：已发起广告解锁，等待服务端确认…")
     # 走「建单 → 广告时长 → 领取」协议：UT.share 的内部标记一旦卡死会永久静默
     share_id = 19 if key == "satin" else 34 if key == "decorate" else 5
-    ar = core.ad_share(page, share_id)
+    # 普通居民单必须带订单槽位 id（1-6）：游戏里点「看广告」就是 UT.share(5, {opType:1, id: 槽位})，
+    # 少了 id 服务端会直接回「数据有误」，订单不会完成
+    extra = {"id": box_id} if key == "normal" and box_id else None
+    ar = core.ad_share(page, share_id, extra=extra)
     if not ar.get("ok"):
         page.evaluate(RESIDENT_DLG_CLEAN_JS)
         core.log(f"  {label} 看广告未生效：{ar.get('reason') or '未知原因'}，已关闭广告/订单弹窗")

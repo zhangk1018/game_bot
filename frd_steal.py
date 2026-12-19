@@ -6,6 +6,12 @@ gs.frdSteal.getStealStateByUids 的 isSteal；地块成熟度来自 gs.frdHome.g
 所以这里不截图识别图标，直接查同一份数据，语义完全一致且不受界面遮挡影响。
 
 限制：服务端每个好友每天有可偷次数上限（普通 10、同公会 20，以 getStealCntLeftNumByFrdUid 为准）。
+
+批量接口：游戏自带 FrdStealCtrl.stealOneKey(uid)（请求 gs.frdSteal.stealOneKey），
+一次请求就能摘完某个好友所有可摘地块，等价于界面上的「一键摘取」按钮。
+但它是贵族（VIP）特权：界面按钮先判 UT.isNoble()，实测非贵族直连接口服务端也会
+回「开通VIP解锁特权」。所以这里只在贵族账号下启用一键，其余情况逐块摘取；
+贵族但服务端仍拒绝时会回退逐块，并冷却 30 分钟不再尝试。
 """
 
 from __future__ import annotations
@@ -92,6 +98,43 @@ STEAL_JS = """
 """
 
 POLL_JS = "() => JSON.stringify(window.__frdSteal || {})"
+
+# 一键摘取：FrdStealCtrl.stealOneKey(uid) → 请求 gs.frdSteal.stealOneKey {frdUid}，
+# 一次把该好友所有可摘地块摘完（游戏内 PFrdStealDlg._tap_btn_oneKey 同一条链路）。
+# 注意：界面按钮对非贵族会先弹「开通贵族」，直接调 ctrl 不走这个前端拦截，
+# 服务端是否放行以实际回包为准；失败会回退到逐块摘取，并冷却 30 分钟不再尝试。
+ONEKEY_JS = """
+(uid) => {
+  const W = document.getElementById('game-iframe').contentWindow;
+  const G = W.G;
+  window.__frdOneKey = { state: 'pending' };
+  try {
+    G.frdStealCtrl.stealOneKey(uid, function (r) {
+      window.__frdOneKey = { state: 'ok', keys: Object.keys(r || {}) };
+    }, function (e) {
+      window.__frdOneKey = { state: 'err', err: String(e && (e.msg || e.message || e)) };
+    });
+    return 'sent';
+  } catch (e) {
+    window.__frdOneKey = { state: 'throw', err: String(e) };
+    return 'throw';
+  }
+}
+"""
+
+ONEKEY_POLL_JS = "() => JSON.stringify(window.__frdOneKey || {})"
+
+# 贵族判断（游戏内一键摘取按钮的准入条件）
+IS_NOBLE_JS = """
+() => {
+  const W = document.getElementById('game-iframe').contentWindow;
+  try { return !!W.G.UT.isNoble(); } catch (e) { return false; }
+}
+"""
+
+# 一键摘取被服务端拒绝后，冷却期内直接走逐块摘取，避免每个好友都白试一次
+_ONEKEY_BLOCKED_UNTIL = 0.0
+_ONEKEY_RETRY_SEC = 1800.0
 
 # 单个好友的实时可摘列表（重新查服务端，不用过期快照）
 LANDS_JS = """
@@ -180,11 +223,55 @@ def _friend_lands(page, uid) -> dict:
         return {}
 
 
-def _steal_friend(page, uid, target: int) -> tuple:
-    """按目标块数摘取：单块失败就换下一块，没摘够就重新拉状态补一轮。
+def _onekey_available() -> bool:
+    return time.time() >= _ONEKEY_BLOCKED_UNTIL
+
+
+def _is_noble(page) -> bool:
+    """一键摘取是贵族（VIP）特权，界面按钮同样有这道校验"""
+    try:
+        return bool(page.evaluate(IS_NOBLE_JS))
+    except Exception:
+        return False
+
+
+def _steal_friend_onekey(page, uid, timeout: float = 25.0) -> dict:
+    """一键摘取该好友所有可摘地块：一次请求完成（gs.frdSteal.stealOneKey）"""
+    global _ONEKEY_BLOCKED_UNTIL
+    try:
+        page.evaluate(ONEKEY_JS, [uid])
+    except Exception as e:
+        return {"state": "throw", "err": repr(e)}
+    end = time.time() + timeout
+    while time.time() < end and not core.STOP:
+        core.sleep(0.5)
+        try:
+            r = json.loads(page.evaluate(ONEKEY_POLL_JS) or "{}")
+        except Exception:
+            continue
+        if r.get("state") and r.get("state") != "pending":
+            if r.get("state") != "ok":
+                # 已确认贵族但服务端仍拒绝：冷却半小时，期间直接走逐块摘取
+                _ONEKEY_BLOCKED_UNTIL = time.time() + _ONEKEY_RETRY_SEC
+            return r
+    return {"state": "timeout"}
+
+
+def _steal_friend(page, uid, target: int, mature: int = 0, left: int = 0,
+                  onekey: bool = False) -> tuple:
+    """摘取某个好友的鲜花：贵族走一键批量接口，否则逐块摘取。
 
     返回 (成功块数, 请求次数)。
     """
+    if onekey:
+        r = _steal_friend_onekey(page, uid)
+        if r.get("state") == "ok":
+            # 一键会摘完该好友当前所有可摘地块（服务端按每日剩余次数封顶）
+            got = min(int(mature or 0), int(left or 0)) or int(target or 0)
+            core.log(f"  好友 {uid} 一键摘取完成（{got} 块，1 次请求）", mod=MOD)
+            return got, 1
+        core.log(f"  好友 {uid} 一键摘取不可用（{r.get('state')}），回退逐块摘取", mod=MOD)
+
     got = 0
     req = 0
     for rnd in range(2):
@@ -238,6 +325,10 @@ def do_steal(page, args) -> int:
         return 0
 
     core.log(f"发现 {len(plan)} 个好友有可摘鲜花，开始摘取", mod=MOD)
+    # 一键摘取（批量接口）是贵族特权：有贵族就按好友一次请求摘完，否则逐块摘
+    onekey = _onekey_available() and _is_noble(page)
+    if onekey:
+        core.log("贵族一键摘取可用：按好友批量摘取", mod=MOD)
     done = 0
     total = 0
     for idx, item in enumerate(plan):
@@ -251,7 +342,10 @@ def do_steal(page, args) -> int:
         target = min(remain, max(item["left"], 0))
         if target <= 0:
             continue
-        got, req = _steal_friend(page, uid, target)
+        got, req = _steal_friend(page, uid, target,
+                                 mature=int(item.get("mature") or 0),
+                                 left=int(item.get("left") or 0),
+                                 onekey=onekey)
         total += req
         done += got
         if got:

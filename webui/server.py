@@ -69,6 +69,7 @@ FEAST_REQUEST_FILE = ROOT / "feast.request"
 FEAST_STATE_FILE = ROOT / "feast_state.json"
 SPOOL_AUTO = ROOT / "webui" / "spool_auto.py"
 MEOW_SHOP = ROOT / "webui" / "meow_shop.py"
+ANT_MOVING = ROOT / "webui" / "ant_moving.py"
 WELFARE_REQUEST_FILE = ROOT / "welfare_draw.request"
 WELFARE_STATE_FILE = ROOT / "welfare_state.json"
 RACKS_STATE_FILE = ROOT / "racks_state.json"
@@ -735,6 +736,32 @@ def meow_ctl(action: str, games: int = 1) -> dict:
         return {"ok": False, "error": lines[-1][:300]}
 
 
+def ant_ctl(action: str, games: int = 1) -> dict:
+    """《行蚁搬画》自动游玩：调用 ant_moving.py"""
+    if not ANT_MOVING.exists():
+        return {"ok": False, "error": "缺少 ant_moving.py"}
+    py = ROOT / ".venv" / "bin" / "python"
+    if not py.exists():
+        py = Path(sys.executable)
+    cmd = [str(py), str(ANT_MOVING), action]
+    if action == "start":
+        cmd += ["--games", str(max(1, int(games or 1)))]
+    try:
+        r = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=40)
+    except subprocess.TimeoutExpired:
+        return {"ok": False, "error": "页面响应超时，请确认游戏页面已打开"}
+    except Exception as e:
+        return {"ok": False, "error": f"调用失败：{e}"}
+    lines = [x for x in r.stdout.decode("utf-8", "ignore").splitlines() if x.strip()]
+    if not lines:
+        err = r.stderr.decode("utf-8", "ignore").strip()[-300:]
+        return {"ok": False, "error": err or "自动游玩无输出"}
+    try:
+        return json.loads(lines[-1])
+    except Exception:
+        return {"ok": False, "error": lines[-1][:300]}
+
+
 # 状态轮询缓存：spool 状态每次都要起 Python + Playwright 连游戏页，2~5 秒级轮询太贵
 _STATUS_CACHE_TTL = 10.0
 _status_cache = {}
@@ -974,7 +1001,7 @@ def control(action: str) -> dict:
 
 
 def save_config(payload: dict) -> dict:
-    """校验 + 原子保存；运行中则后台重启，接口立即返回"""
+    """校验 + 原子保存；运行中由挂机进程下一轮热更新，不重启进程（重启会断 CDP、可能误杀 Chrome）"""
     base_mtime = payload.pop("base_mtime", None) if isinstance(payload, dict) else None
     # 必须携带页面加载时的配置版本：旧页面（或没刷新的页面）不允许覆盖新配置
     if base_mtime is None or not str(base_mtime).isdigit():
@@ -997,13 +1024,8 @@ def save_config(payload: dict) -> dict:
     except OSError:
         mtime = "0"
     info = running_info()
-    restarting = False
-    if info["running"]:
-        def _bg():
-            control("restart")
-        threading.Thread(target=_bg, daemon=True).start()
-        restarting = True
-    return {"ok": True, "restarting": restarting, "config": clean, "mtime": mtime}
+    return {"ok": True, "restarting": False, "hot": bool(info["running"]),
+            "config": clean, "mtime": mtime}
 
 
 # --------------------------------------------------------------------------
@@ -1132,6 +1154,8 @@ class Handler(BaseHTTPRequestHandler):
             self._json(cached_status("spool", lambda: spool_ctl("status")))
         elif path == "/api/meow/status":
             self._json(cached_status("meow", lambda: meow_ctl("status")))
+        elif path == "/api/ant/status":
+            self._json(cached_status("ant", lambda: ant_ctl("status")))
         elif path == "/api/welfare":
             self._json(welfare_state())
         elif path == "/api/racks":
@@ -1210,6 +1234,13 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/api/meow/stop":
             drop_status_cache("meow")
             self._json(meow_ctl("stop"))
+        elif path == "/api/ant/start":
+            drop_status_cache("ant")
+            body = self._body() or {}
+            self._json(ant_ctl("start", body.get("games", 1)))
+        elif path == "/api/ant/stop":
+            drop_status_cache("ant")
+            self._json(ant_ctl("stop"))
         elif path == "/api/welfare/draw":
             self._json(welfare_draw())
         elif path == "/api/residents/bonus":

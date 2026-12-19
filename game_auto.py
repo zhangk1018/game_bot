@@ -43,6 +43,7 @@ from __future__ import annotations
 import argparse
 import fcntl
 import json
+import os
 import signal
 import sys
 import threading
@@ -289,6 +290,40 @@ def sync_startup(page, args) -> bool:
     return True
 
 
+def _cfg_mtime(path: str) -> int:
+    try:
+        return os.stat(path).st_mtime_ns
+    except OSError:
+        return 0
+
+
+def _hot_reload_config(args) -> None:
+    """控制台保存配置后不重启进程，下一轮直接热更新。
+
+    重启进程会断掉 CDP，重连时 Chrome 的 ws 握手偶尔会卡死，最后只能重启浏览器，
+    游戏页要重载 30~60 秒——所以配置改成热更新。
+    """
+    path = getattr(args, "config", None)
+    if not path:
+        return
+    mt = _cfg_mtime(path)
+    if not mt or mt == getattr(args, "_cfg_mtime", 0):
+        return
+    args._cfg_mtime = mt
+    try:
+        cfg, cfg_errors = config.validate(config.load(path))
+    except Exception as e:
+        core.log(f"热更新配置失败，继续用旧配置：{e!r}", mod="系统")
+        return
+    for k, v in (cfg_errors or {}).items():
+        core.log(f"配置项 {k} 不合法（{v}），已按默认值运行", mod="系统")
+    config.apply(args, cfg, sys.argv[1:])
+    core.log(f"配置已热更新：轮询 {args.interval:g}s，"
+             f"种植={'开' if args.garden else '关'}，"
+             f"顾客单={args.order_max}，居民单={args.resident_order_max}，"
+             f"竞赛阈值>{args.race_score}", mod="系统")
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="我的花园世界 自动挂机")
     ap.add_argument("--config", default="config.json",
@@ -398,6 +433,7 @@ def main() -> int:
                  f"种植={'开' if args.garden else '关'}，"
                  f"顾客单={args.order_max}，居民单={args.resident_order_max}，"
                  f"竞赛阈值>{args.race_score}")
+        args._cfg_mtime = _cfg_mtime(args.config)
 
     # 单实例锁：多开会让同一个 Chrome 里的操作互相抢状态
     core.LOG_DIR.mkdir(exist_ok=True)
@@ -458,6 +494,7 @@ def main() -> int:
 
         while not core.STOP:
             core.PROGRESS[0] = time.time()
+            _hot_reload_config(args)
             round_start = time.time()
             try:
                 page = sess.ensure()
