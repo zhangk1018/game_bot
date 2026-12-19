@@ -1,14 +1,50 @@
 {
-  "updated_at": "2026-12-19 10:34:31",
+  "updated_at": "2026-12-19 19:53:36",
   "total": 64,
   "rows": [
     {
-      "flowerId": 23733,
-      "name": "花阶聆音",
-      "growSec": 2100,
-      "growTime": "35:00",
-      "plots": 64,
-      "remainingSec": 327,
+      "flowerId": 23005,
+      "name": "紫桔梗",
+      "growSec": 180,
+      "growTime": "03:00",
+      "plots": 40,
+      "remainingSec": 105,
+      "leftCnt": 1
+    },
+    {
+      "flowerId": 23232,
+      "name": "蓝色满天星",
+      "growSec": 1800,
+      "growTime": "30:00",
+      "plots": 8,
+      "remainingSec": 108,
+      "leftCnt": 2
+    },
+    {
+      "flowerId": 23042,
+      "name": "紫色丁香花",
+      "growSec": 1640,
+      "growTime": "27:20",
+      "plots": 4,
+      "remainingSec": 527,
+      "leftCnt": 2
+    },
+    {
+      "flowerId": 23127,
+      "name": "曼陀罗华",
+      "growSec": 1800,
+      "growTime": "30:00",
+      "plots": 8,
+      "remainingSec": 1205,
+      "leftCnt": 1
+    },
+    {
+      "flowerId": 23041,
+      "name": "嫩绿洋桔梗",
+      "growSec": 1600,
+      "growTime": "26:40",
+      "plots": 4,
+      "remainingSec": 1525,
       "leftCnt": 1
     }
   ]

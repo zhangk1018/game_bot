@@ -2,7 +2,7 @@
   "used": 2,
   "limit": 2,
   "remain": 0,
-  "pearl": 176445,
+  "pearl": 169270,
   "ok": true,
   "last_gain": 1000,
   "last_ok_at": 1797615499.663483,
@@ -162,5 +162,5 @@
       "count": 2
     }
   ],
-  "updated_at": "2026-12-19 10:34:34"
+  "updated_at": "2026-12-19 19:53:44"
 }

@@ -415,6 +415,7 @@ var FEAST = {};             // 巧手烹糕状态（来自 feast_state.json）
 var SPOOL = {};             // 梳丝引线自动游玩状态（来自 spool_auto.py）
 var MEOW = {};              // 喵铺消消自动游玩状态（来自 meow_shop.py）
 var ANT = {};               // 行蚁搬画自动游玩状态（来自 ant_moving.py）
+var SHARE = {};             // 分享奖励统计快照（来自 logs/share_reward_state.json）
 var LAND_TOTAL = 0;         // 当前已拥有地块总数（来自 land_state.json）
 var SPEED_STATE = {};       // 加速卡状态：今日全部加速已用次数 + 拥有张数
 var CLEAN = {};             // Chrome 配置目录占用统计
@@ -553,10 +554,13 @@ function init(){
       pollEvery(pollSpool, 30000);
       pollEvery(pollMeow, 30000);
       pollEvery(pollAnt, 30000);
+      pollEvery(pollShareStatus, 10000);
       // 上面这几个接口可能因为超时先拿到 null，这里立刻补拉一次，数据到了自动刷新
       pollSpool();
       pollMeow();
       pollAnt();
+      pollShareStatus();
+
       pollEvery(loadSpeedState, 5000);
       // 8 个 1 秒级 UI 刷新合并成一个定时器：原来 8 个 setInterval 每秒把主线程
       // 唤醒 8 次，叠加 5 秒级轮询和日志流，浏览器一忙点击就发钝
@@ -897,6 +901,9 @@ function cardHtml(m){
                '<div class="lastline" id="residentAdGain"' +
                  (residentAdGainText() ? '' : ' style="display:none"') + '>' +
                  esc(residentAdGainText()) + '</div>')
+           : m.id === 'shareReward' ? paramsHtml(m,
+               '<div class="lastline" id="shareStatus" style="display:block">' +
+                 esc(shareStatusText()) + '</div>')
            : m.id === 'orders' ? paramsHtml(m,
                '<div class="lastline" id="customerDone">' + esc(customerDoneText()) + '</div>')
            : m.id === 'race' ? raceHtml() + paramsHtml(m)
@@ -1794,6 +1801,31 @@ function pollAnt(){
     if (!j) return;
     ANT = j;
     updateAntDom();
+  }).catch(function(){});
+}
+
+function shareStatusText(){
+  var s = SHARE && SHARE.status;
+  if (!s) return '统计：暂无数据（挂机未运行或未开启分享奖励）';
+  function pair(label, recv, total){
+    var p = Math.max(0, total - recv);
+    return label + ' ' + recv + '/' + total + (p ? '（待补 ' + p + '）' : '（无待补）');
+  }
+  var lvl = s.lvl ? ('等级 Lv' + s.lvl + (s.lvlRecv ? ' 已领' : ' 待领')) : '等级 —';
+  return pair('花艺', s.artRecv || 0, s.artMade || 0) + ' · ' +
+         pair('培育', s.culRecv || 0, s.culDone || 0) + ' · ' + lvl;
+}
+
+function updateShareStatusDom(){
+  var el = document.getElementById('shareStatus');
+  if (el) el.textContent = shareStatusText();
+}
+
+function pollShareStatus(){
+  fetchJSON('/api/share/status').then(function(j){
+    if (!j) return;
+    SHARE = j;
+    updateShareStatusDom();
   }).catch(function(){});
 }
 

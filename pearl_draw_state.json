@@ -4,33 +4,24 @@
   "budget": 10000,
   "total_spent": 27300,
   "done_today": true,
-  "hits": [
-    {
-      "at": "2026-12-18 12:30:34",
-      "item": 7,
-      "name": "水滴",
-      "count": 180,
-      "draws": 10
-    }
-  ],
+  "hits": [],
   "last_gains": {
-    "7": 180,
-    "11": 5000,
-    "1002": 10,
-    "1401": 1,
-    "1403": 1,
-    "1413": 2,
-    "1416": 15,
-    "1417": 1,
-    "1426": 1
+    "1": 10,
+    "7": 10,
+    "1001": 10,
+    "1404": 1,
+    "1414": 2,
+    "1423": 1,
+    "1428": 30,
+    "1431": 1
   },
   "last_error": "",
-  "smallDrawCnt": 0,
-  "updated_at": "2026-12-18 12:30:34",
+  "smallDrawCnt": 3,
+  "updated_at": "2026-12-19 10:44:42",
   "budget_log_date": "2026-11-25",
   "active": false,
-  "spent": 8000,
-  "drawn": 80,
-  "stop_reason": "hit",
-  "started_at": "2026-12-18 12:30:26"
+  "spent": 10000,
+  "drawn": 100,
+  "stop_reason": "budget",
+  "started_at": "2026-12-19 10:44:30"
 }

@@ -263,6 +263,18 @@ def state_payload() -> dict:
 # 代码打包
 # --------------------------------------------------------------------------
 
+def share_state() -> dict:
+    """分享奖励最近一次统计快照（挂机每轮写入 logs/share_reward_state.json）"""
+    p = ROOT / "logs" / "share_reward_state.json"
+    try:
+        d = json.loads(p.read_text("utf-8"))
+    except Exception:
+        return {"ok": True, "status": None}
+    return {"ok": True, "status": d.get("status") or None,
+            "last_check": d.get("last_check"),
+            "pending": d.get("pending") or {},
+            "today_gain": d.get("today_gain") or {}}
+
 # 打包策略：除了运行环境、日志和缓存，其余全部打包（源码 + 配置 + 状态数据）
 # .venv / .chrome-profile 与系统版本绑定，必须在目标机器上重新生成，不能跨机复制
 PACKAGE_EXCLUDE_DIRS = {
@@ -1156,6 +1168,8 @@ class Handler(BaseHTTPRequestHandler):
             self._json(cached_status("meow", lambda: meow_ctl("status")))
         elif path == "/api/ant/status":
             self._json(cached_status("ant", lambda: ant_ctl("status")))
+        elif path == "/api/share/status":
+            self._json(share_state())
         elif path == "/api/welfare":
             self._json(welfare_state())
         elif path == "/api/racks":

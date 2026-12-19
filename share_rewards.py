@@ -38,7 +38,8 @@ FAIL_TTL = 600.0     # 失败后 10 分钟内不再重试同一条
 CAND_JS = """
 () => {
   const W = document.getElementById('game-iframe').contentWindow, G = W.G;
-  const out = { ok: true, lvl: 0, lvlPending: 0, arts: [], culs: [] };
+  const out = { ok: true, lvl: 0, lvlPending: 0, lvlRecv: false,
+                arts: [], culs: [], artMade: 0, artRecv: 0, culDone: 0, culRecv: 0 };
   if (!G || !G.usrCtrl) { out.ok = false; return out; }
   try {
     const d = G.usrCtrl.d || {};
@@ -46,11 +47,14 @@ CAND_JS = """
     const recv = (d.sLvlRwd || []).map(Number);
     out.lvl = lvl;
     if (lvl && recv.indexOf(lvl) < 0) out.lvlPending = lvl;
+    out.lvlRecv = !!(lvl && recv.indexOf(lvl) >= 0);
   } catch (e) {}
   try {
     const a = (G.flowerArtCtrl && G.flowerArtCtrl.d) || {};
     const made = (a.makeList || []).map(Number);
     const recv = (a.sRecvList || []).map(Number);
+    out.artMade = made.length;
+    out.artRecv = made.filter(id => recv.indexOf(id) >= 0).length;
     out.arts = made.filter(id => recv.indexOf(id) < 0);
   } catch (e) {}
   try {
@@ -58,7 +62,8 @@ CAND_JS = """
     for (const k in m) {
       const d = (m[k] || {}).d || {};
       if (Number(d.status) !== 2) continue;       // 2 = 培育完成
-      if (d.isRecvShareRwd) continue;
+      out.culDone += 1;
+      if (d.isRecvShareRwd) { out.culRecv += 1; continue; }
       out.culs.push(Number(d.flowerId || k));
     }
   } catch (e) {}
@@ -156,6 +161,19 @@ def do_share(page, args) -> int:
     st = _today_state(_load_state())
     now = time.time()
     fail = st["fail"]
+
+    # 每轮记录一次统计快照，供控制台展示「已分享/总数/待补」
+    st["status"] = {
+        "lvl": int(cand.get("lvl") or 0),
+        "lvlRecv": bool(cand.get("lvlRecv")),
+        "artMade": int(cand.get("artMade") or 0),
+        "artRecv": int(cand.get("artRecv") or 0),
+        "culDone": int(cand.get("culDone") or 0),
+        "culRecv": int(cand.get("culRecv") or 0),
+        "artPending": len(cand.get("arts") or []),
+        "culPending": len(cand.get("culs") or []),
+        "at": time.strftime("%H:%M:%S"),
+    }
 
     def fresh(key: str) -> bool:
         t = float(fail.get(key) or 0)

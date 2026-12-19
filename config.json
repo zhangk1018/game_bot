@@ -12,18 +12,18 @@
     },
     "garden": {
       "enabled": true,
-      "mode": "layout",
+      "mode": "stock",
       "plant_under": 370,
       "layout": [
         {
           "quality": "仙品",
           "name": "花阶聆音",
-          "plots": 64
+          "plots": 32
         },
         {
-          "quality": "",
-          "name": "",
-          "plots": 0
+          "quality": "普品",
+          "name": "蓝星眼琉璃草",
+          "plots": 32
         },
         {
           "quality": "",
@@ -56,10 +56,10 @@
           "plots": 0
         }
       ],
-      "default_mode": "empty",
-      "default_quality": "仙品",
-      "default_name": "花阶聆音",
-      "water": false,
+      "default_mode": "flower",
+      "default_quality": "凡品",
+      "default_name": "紫桔梗",
+      "water": true,
       "free_speedup": true
     },
     "shop": {
@@ -143,7 +143,7 @@
       "enabled": true
     },
     "frdSteal": {
-      "enabled": true,
+      "enabled": false,
       "landsPerFriend": 10,
       "maxFriends": 5,
       "gapMin": 8,
