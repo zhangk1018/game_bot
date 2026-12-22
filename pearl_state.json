@@ -1,50 +1,50 @@
 {
   "source": "世界",
   "hire_cap": 3,
-  "hire_item": 394,
-  "can_recv": 840,
+  "hire_item": 315,
+  "can_recv": 68,
   "places": [
     {
       "place_id": 1,
       "state": "劳动中",
-      "labor_uid": 57009691100479,
-      "name": "s479.小馨不要蜡笔",
-      "lvl": 37,
-      "labor_end_at": 1797682861678,
-      "labor_left": 1641,
-      "next_at": 1797681242301,
-      "can_recv": 230,
-      "remain": 50,
+      "labor_uid": 37603862100702,
+      "name": "s702.瓜尔佳傲芙",
+      "lvl": 15,
+      "labor_end_at": 1797914476777,
+      "labor_left": 5105,
+      "next_at": 1797909437242,
+      "can_recv": 55,
+      "remain": 145,
       "total": 200,
       "make_num": 5
     },
     {
       "place_id": 2,
-      "state": "劳动中",
-      "labor_uid": 641946100025,
-      "name": "s25.金灿灿",
-      "lvl": 19,
-      "labor_end_at": 1797682990286,
-      "labor_left": 1769,
-      "next_at": 1797681370301,
-      "can_recv": 285,
-      "remain": 60,
-      "total": 240,
-      "make_num": 6
+      "state": "空缺",
+      "labor_uid": 26874469100592,
+      "name": "s592.楼暮紫",
+      "lvl": 16,
+      "labor_end_at": 1797907446523,
+      "labor_left": 0,
+      "next_at": 0,
+      "can_recv": 8,
+      "remain": 0,
+      "total": 320,
+      "make_num": 8
     },
     {
       "place_id": 3,
-      "state": "劳动中",
-      "labor_uid": 54581111100820,
-      "name": "s820.鱼子酱ʚɞ",
-      "lvl": 39,
-      "labor_end_at": 1797683771977,
-      "labor_left": 2551,
-      "next_at": 1797681252301,
-      "can_recv": 325,
-      "remain": 120,
-      "total": 320,
-      "make_num": 8
+      "state": "空缺",
+      "labor_uid": 11586614100404,
+      "name": "s404.林思真",
+      "lvl": 35,
+      "labor_end_at": 1797907447902,
+      "labor_left": 0,
+      "next_at": 0,
+      "can_recv": 5,
+      "remain": 0,
+      "total": 200,
+      "make_num": 5
     },
     {
       "place_id": 4,
@@ -61,5 +61,5 @@
       "make_num": 0
     }
   ],
-  "updated_at": "2026-12-19 19:53:40"
+  "updated_at": "2026-12-22 11:16:11"
 }

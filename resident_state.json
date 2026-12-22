@@ -1,7 +1,7 @@
 {
-  "date": "2026-12-19",
+  "date": "2026-12-22",
   "counts": {
-    "normal": 99,
+    "normal": 0,
     "satin": 120,
     "decorate": 120,
     "team": 2
@@ -12,5 +12,5 @@
     "team": 2
   },
   "paused": true,
-  "updated_at": "2026-12-19 19:53:37"
+  "updated_at": "2026-12-22 11:16:33"
 }

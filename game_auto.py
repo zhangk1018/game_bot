@@ -65,7 +65,8 @@ import water_drops
 import frd_steal
 import share_rewards
 import welfare
-from ad_close import do_close_ads, do_close_kick, do_close_wish
+from ad_close import (do_close_ads, do_close_kick, do_close_page_tips,
+                      do_close_tips, do_close_wish)
 
 
 def _on_stop(signum, frame):
@@ -111,6 +112,7 @@ def wait_next_round(page, seconds: float, check_every: float = 5.0) -> str:
         core.sleep(min(check_every, max(0.0, end - time.time())))
         if core.STOP:
             return ""
+        do_close_page_tips(page)     # 等待期间平台「温馨提示」也要点掉，别等下一轮
         if do_close_kick(page):
             return "kick"
         if core.network_down(page):
@@ -180,6 +182,8 @@ def recover_kick(sess, page, args):
 # 平台下载游戏包 + 游戏预加载都可能比较慢：iframe 缺失先等 2.5 分钟再判定卡住，
 # 避免每轮都重载把下载进度反复清零
 IFRAME_GRACE_SEC = 150
+# 夜间收获唤醒的最小间隔：到点就收，但失败时不至于 5 秒一次空转刷写请求
+NIGHT_WAKE_MIN = 20.0
 # 引擎（cc）已就绪但游戏逻辑 G 没初始化：界面永远不会出来，超过这个时间就重载页面
 NO_GAME_GRACE_SEC = 90
 # 同一加载阶段（等 cc / 预加载 / 开始游戏界面）停留超过 10 分钟视为卡死：
@@ -297,6 +301,19 @@ def _cfg_mtime(path: str) -> int:
         return 0
 
 
+def night_active(args) -> bool:
+    """当前是否处于夜间低写入时段（支持跨零点，例如 23:00-07:00）"""
+    if not getattr(args, "night", False):
+        return False
+    start = config.parse_hhmm(getattr(args, "night_start", "00:00"))
+    end = config.parse_hhmm(getattr(args, "night_end", "07:00"))
+    if start is None or end is None or start == end:
+        return False
+    local = time.localtime()
+    cur = local.tm_hour * 60 + local.tm_min
+    return start <= cur < end if start < end else (cur >= start or cur < end)
+
+
 def _hot_reload_config(args) -> None:
     """控制台保存配置后不重启进程，下一轮直接热更新。
 
@@ -321,7 +338,9 @@ def _hot_reload_config(args) -> None:
     core.log(f"配置已热更新：轮询 {args.interval:g}s，"
              f"种植={'开' if args.garden else '关'}，"
              f"顾客单={args.order_max}，居民单={args.resident_order_max}，"
-             f"竞赛阈值>{args.race_score}", mod="系统")
+             f"竞赛阈值>{args.race_score}"
+             + (f"，夜间 {args.night_start}-{args.night_end}"
+                f"（夜间轮询 {args.night_interval:g}s，限制非必要写请求）" if args.night else ""), mod="系统")
 
 
 def main() -> int:
@@ -418,6 +437,16 @@ def main() -> int:
     args.resident_types = [x for x in str(args.resident_types).split(",") if x]
     args.race_types = [int(x) for x in str(args.race_types).split(",") if x.strip().isdigit()]
     args.layout_plan = []
+    # 夜间低写入默认值：配置文件缺失或未带 --config 时也要有确定行为
+    args.night = True
+    args.night_start = "00:00"
+    args.night_end = "07:00"
+    args.night_interval = 240.0
+    args.night_plant = args.night_orders = True
+    args.night_guild = False
+    args.night_rack = args.night_daily = True
+    args.night_biz = args.night_ads = True
+    args.night_game = False
     if args.plant_layout:
         try:
             args.layout_plan = json.loads(args.plant_layout)
@@ -432,7 +461,9 @@ def main() -> int:
         core.log(f"已载入配置 {args.config}：轮询 {args.interval:g}s，"
                  f"种植={'开' if args.garden else '关'}，"
                  f"顾客单={args.order_max}，居民单={args.resident_order_max}，"
-                 f"竞赛阈值>{args.race_score}")
+                 f"竞赛阈值>{args.race_score}"
+                 + (f"，夜间 {args.night_start}-{args.night_end}"
+                    f"（夜间轮询 {args.night_interval:g}s，限制非必要写请求）" if args.night else ""))
         args._cfg_mtime = _cfg_mtime(args.config)
 
     # 单实例锁：多开会让同一个 Chrome 里的操作互相抢状态
@@ -461,6 +492,7 @@ def main() -> int:
     startup_synced = bool(args.dry_run)   # 启动后基础数据只同步一次（dry-run 不写状态）
     midnight_day = time.strftime("%Y-%m-%d")   # 零点后重启一次 Chrome，记录已处理的日期
     late_day_done = ""                          # 23:58 日终检查（福利宝箱/收水桶）已处理的日期
+    night_state = None                          # 夜间低写入开关的上一次状态（用于只在切换时打日志）
     try:
         page = core.connect_with_retry(sess)
         if core.STOP:
@@ -496,6 +528,26 @@ def main() -> int:
             core.PROGRESS[0] = time.time()
             _hot_reload_config(args)
             round_start = time.time()
+            # 夜间低写入：0:00-7:00 只收成熟鲜花 + 放慢轮询，其余写操作推迟到白天
+            night = night_active(args)
+            if night != night_state:
+                night_state = night
+                if night:
+                    core.log(f"进入夜间低写入（{args.night_start}-{args.night_end}，"
+                             f"轮询 {min(args.night_interval, 60.0) if args.night_orders else args.night_interval:g}s，保留"
+                             f"{'种植/浇水/' if args.night_plant else ''}收获"
+                             f"{'/订单' if args.night_orders else ''}"
+                             f"{'/花架' if args.night_rack else ''}"
+                             f"{'/珍珠' if args.night_biz else ''}"
+                             f"{'/每日领取' if args.night_daily else ''}"
+                             f"{'/广告加成' if args.night_ads else ''}"
+                             f"，控制台手动加速随时执行，其余写操作推迟到白天）", mod="系统")
+                else:
+                    core.log("退出夜间低写入，恢复正常节奏", mod="系统")
+            race_on = bool(args.race) and (not night or args.night_guild)
+            guild_on = bool(args.guild) and (not night or args.night_guild)
+            # 传给鲜花模块：夜间不做免费加速，但收获仍按自然成熟时间准点唤醒
+            args.night_now = night
             try:
                 page = sess.ensure()
                 try:
@@ -652,7 +704,8 @@ def main() -> int:
                 if not startup_synced:
                     startup_synced = sync_startup(page, args)
                 # 控制台「收取水桶」按钮：挂机下一轮立即收一次，广告框照常领 +30 滴
-                if getattr(args, "water_drops", True) and water_drops.take_request():
+                if (getattr(args, "water_drops", True) and not night
+                        and water_drops.take_request()):
                     try:
                         water_drops.collect_buckets(page, args)
                     except Exception as e:
@@ -694,10 +747,14 @@ def main() -> int:
                         do_close_ads(page, args)     # 先清掉挡屏的每日广告/活动/加成弹窗
                     if args.ads_wish:
                         do_close_wish(page)          # 每日祈愿：点祈愿 + 关闭
+                # 温馨提示：按广告处理，及时点「我知道了」，避免挡住主界面点击
+                if not args.dry_run:
+                    do_close_tips(page)          # 游戏 iframe 内的温馨提示
+                    do_close_page_tips(page)     # 平台页面（AntD）的温馨提示
                 # 竞赛任务优先级最高：先认领，再跑其他功能
                 race_acted = core.run_module("公会竞赛", fml_race.do_race, page, args) \
-                    if args.race else 0
-                if args.race and fml_race.is_imminent():
+                    if race_on else 0
+                if race_on and fml_race.is_imminent():
                     # 距下一次竞赛任务开出不足 2 秒：其它功能暂停，但成熟鲜花仍允许收获
                     acted = race_acted
                     if args.garden and not args.dry_run:
@@ -707,9 +764,11 @@ def main() -> int:
                 else:
                     # 公会收获放在前面：此时通常没有其它弹窗抢占点击
                     guild_acted = core.run_module("公会种植", guild.do_guild, page, args) \
-                        if args.guild else 0
+                        if guild_on else 0
+                    acted = 0
                     if args.garden:
-                        # 控制台「立即成熟」：本轮先用加速卡催熟，再走正常种植/收获流程
+                        # 控制台「立即成熟」：先用加速卡/广告催熟，再走正常种植/收获。
+                        # 手动请求优先执行，夜间低写入也照常（不受夜间开关限制）
                         ripen_mode = garden.take_ripen_request() if not args.dry_run else None
                         if ripen_mode:
                             try:
@@ -730,16 +789,26 @@ def main() -> int:
                                 garden.speedup_flower(page, speed_fid)
                             except Exception as e:
                                 core.log(f"单独加速失败：{e!r}", mod="鲜花种植")
-                        acted, attempts, touched, in_scene = core.run_module(
+                    if args.garden and night and not args.night_plant and not args.dry_run:
+                        # 夜间只收成熟鲜花：不种、不浇、不加速，把写请求压到最低
+                        acted += core.run_module("鲜花种植", garden.harvest_only,
+                                                 page, args, "夜间低写入") or 0
+                        attempts = touched = 0
+                        in_scene = True
+                    elif args.garden:
+                        r_acted, attempts, touched, in_scene = core.run_module(
                             "鲜花种植", garden.run, page, args)
+                        acted += r_acted
                     else:
-                        acted, attempts, touched, in_scene = 0, 0, 0, True
+                        attempts = touched = 0
+                        in_scene = True
                     acted += race_acted + guild_acted
                     if in_scene:
                         # 加成（4 小时双倍金币）到期监控：每轮检查，到期立刻看广告续上
                         if not args.dry_run:
                             try:
-                                resident_orders.keep_bonus(page)
+                                if not night or args.night_ads:
+                                    resident_orders.keep_bonus(page)
                             except Exception as e:
                                 core.log(f"加成续期失败：{e!r}", mod="居民订单")
                             # 每轮刷新各类型今日完成数，控制台居民订单卡片实时展示
@@ -757,9 +826,9 @@ def main() -> int:
                                 garden.sync_live_stats(page, int(getattr(args, "plant_under", 0) or 0))
                             except Exception as e:
                                 core.log(f"鲜花统计实时同步失败：{e!r}", mod="我的鲜花")
-                        if args.orders:
+                        if args.orders and (not night or args.night_orders):
                             acted += core.run_module("顾客订单", customer_orders.do_orders, page, args)
-                        if args.racks:
+                        if args.racks and (not night or args.night_rack or args.night_biz):
                             acted += core.run_module("花架售卖", flower_shop.do_racks, page, args)
                         # 每轮刷新花架售卖状态（台位、花艺、剩余时间），供控制台展示
                         if not args.dry_run:
@@ -767,19 +836,21 @@ def main() -> int:
                                 flower_shop.poll_state(page)
                             except Exception:
                                 pass
-                        if args.pearls:
+                        if args.pearls and (not night or args.night_biz):
                             acted += core.run_module("采集珍珠", pearl.do_pearls, page, args)
-                        if args.frd_steal:
+                        if args.frd_steal and (not night or args.night_biz):
                             acted += core.run_module("摘取好友鲜花", frd_steal.do_steal, page, args)
                         # 分享奖励：等级提升/新花艺/培育成功有未领的才发请求，放在轮末避免打断其它模块
-                        if getattr(args, "share_reward", True) and not args.dry_run:
+                        if (getattr(args, "share_reward", True) and not args.dry_run
+                                and (not night or args.night_daily or args.night_ads)):
                             acted += core.run_module("分享奖励", share_rewards.do_share, page, args)
-                        if args.residents:
+                        if args.residents and (not night or args.night_orders):
                             acted += core.run_module("居民订单", resident_orders.do_orders, page, args)
-                        if args.team:
+                        if args.team and (not night or args.night_orders):
                             acted += core.run_module("居民团体单", team_orders.do_team, page, args)
                         # 控制台「免费元宝礼包」：本轮末看广告领取，避免广告弹窗干扰其它模块
-                        if not args.dry_run and shop.take_request():
+                        if (not args.dry_run and (not night or args.night_daily or args.night_ads)
+                                and shop.take_request()):
                             try:
                                 shop.claim(page)
                             except Exception as e:
@@ -791,7 +862,8 @@ def main() -> int:
                             except Exception:
                                 pass
                         # 控制台「免费珍珠领取」：同样放在轮末，避免广告弹窗干扰其它模块
-                        if not args.dry_run and pearl.take_request():
+                        if (not args.dry_run and (not night or args.night_daily or args.night_ads)
+                                and pearl.take_request()):
                             try:
                                 pearl.claim_free(page)
                             except Exception as e:
@@ -801,10 +873,24 @@ def main() -> int:
                                 pearl.poll_free_state(page)
                             except Exception:
                                 pass
+                        # 控制台「领取雇佣书」（gs.pearl.recvDailyFree，每天 1 次）：
+                        # 同样放在轮末，且每轮同步今日是否已领，供首页展示
+                        if (not args.dry_run and (not night or args.night_daily or args.night_ads)
+                                and pearl.take_hire_request()):
+                            try:
+                                pearl.claim_daily_hire(page)
+                            except Exception as e:
+                                core.log(f"领取雇佣书失败：{e!r}", mod="采集珍珠")
+                        if not args.dry_run:
+                            try:
+                                pearl.poll_hire_state(page)
+                            except Exception:
+                                pass
                         # 福利宝箱：只手动领（控制台「抽奖」写请求文件），并每轮刷新 x/8 与倒计时
                         if not args.dry_run:
                             try:
-                                if welfare.take_request():
+                                if ((not night or args.night_daily or args.night_ads)
+                                        and welfare.take_request()):
                                     acted += welfare.do_box(page)
                                 else:
                                     welfare.poll_state(page)
@@ -839,13 +925,15 @@ def main() -> int:
                                     except Exception as e:
                                         core.log(f"23:58 收水桶检查失败：{e!r}", mod="我的水滴")
                         # 珍珠抽奖：控制台点「抽奖」后按预算抽，抽中目标或预算用完即停
-                        if not args.dry_run and args.pearls:
+                        if (not args.dry_run and args.pearls
+                                and (not night or args.night_biz)):
                             try:
                                 acted += pearl.poll_draw(page, args.pearl_draw_budget)
                             except Exception as e:
                                 core.log(f"珍珠抽奖失败：{e!r}", mod="采集珍珠")
                         # 巧手烹糕：控制台点「开始制作」后进活动打小游戏，完成后回主界面
-                        if not args.dry_run and args.feast:
+                        if (not args.dry_run and args.feast
+                                and (not night or args.night_game)):
                             try:
                                 acted += core.run_module("巧手烹糕", feast.poll, page,
                                                          args.feast_times, args.feast_reserve)
@@ -974,13 +1062,27 @@ def main() -> int:
                 break
             # 竞赛不再高频轮询：按任务 appearTime 本地倒计时，cap_wait 精确唤醒到开出点
             interval = args.interval
+            if night:
+                # 夜间把轮询放慢，写请求随之下降；订单一开就最多放到 60 秒，保证及时接单/交付
+                iv = float(getattr(args, "night_interval", 240) or 240)
+                if getattr(args, "night_orders", False):
+                    iv = min(iv, 60.0)
+                interval = max(interval, iv)
             wait = max(0.0, interval - (time.time() - round_start))
-            if args.race:
+            if race_on:
                 wait = fml_race.cap_wait(wait)
+            # 花架/珍珠按服务端下发的倒计时到点唤醒，空闲时不再反复轮询
+            if args.racks:
+                wait = flower_shop.cap_wait(wait)
+            if args.pearls:
+                wait = pearl.cap_wait(wait)
             # 收获节奏与轮询间隔解耦：鲜花一成熟就提前结束等待，立即进入下一轮收获。
             # 其它页签调整轮询时间不会影响收获时机与数量（只有回到主场景时才提前唤醒）。
+            # 夜间同样到点唤醒收获，但给一个最小间隔，避免收获失败时 5 秒空转刷写请求。
             if args.garden and in_scene:
                 wait = garden.harvest_wait_cap(wait)
+                if night:
+                    wait = max(NIGHT_WAKE_MIN, wait)
             # 轮询间隔里也定时查顶号/断线，命中就提前结束等待、马上恢复
             sig = wait_next_round(page, wait)
             if sig == "kick":

@@ -315,6 +315,142 @@ def do_close_ads(page, args) -> int:
     return acted
 
 
+# 「温馨提示」弹窗：按广告处理，及时点「我知道了」。
+# 提示内容涉及风控（数据异常/第三方工具等）时不点，留给停机检测。
+TIP_FIND_JS = """
+() => {
+  const W = document.getElementById('game-iframe').contentWindow;
+  const G = W.G, cc = W.cc;
+  if (!G || !cc) return { ok: false, reason: '游戏未就绪' };
+  const tray = G.uiMgr && G.uiMgr.curScene && G.uiMgr.curScene.getTray('dlg');
+  if (!tray || !tray.node) return { ok: true, hit: false };
+  const bad = (s) => s.indexOf('数据异常') >= 0 || s.indexOf('第三方') >= 0
+      || s.indexOf('加急修复') >= 0 || s.indexOf('非官方') >= 0
+      || s.indexOf('无法正常登录') >= 0;
+  for (const mod of Array.from(tray.node.children)) {
+    if (!mod || !mod.activeInHierarchy) continue;
+    let text = '';
+    const read = (n, d) => {
+      if (!n || d > 12) return;
+      for (const c of (n._components || [])) {
+        try {
+          const s = (c.string !== undefined ? c.string : c._string);
+          if (typeof s === 'string') text += s;
+        } catch (e) {}
+      }
+      try { n.children.forEach(x => read(x, d + 1)); } catch (e) {}
+    };
+    read(mod, 0);
+    if (text.indexOf('温馨提示') < 0) continue;
+    if (bad(text)) return { ok: true, hit: false, ban: true };
+    let btn = '';
+    const find = (n, d) => {
+      if (!n || d > 12 || btn) return;
+      let lbl = '';
+      for (const c of (n._components || [])) {
+        try {
+          const s = (c.string !== undefined ? c.string : c._string);
+          if (typeof s === 'string') lbl += s;
+        } catch (e) {}
+      }
+      if (lbl.indexOf('我知道了') >= 0 || lbl.indexOf('知道了') >= 0) { btn = n.name; return; }
+      try { n.children.forEach(x => find(x, d + 1)); } catch (e) {}
+    };
+    find(mod, 0);
+    if (!btn) {
+      const fallback = (n, d) => {
+        if (!n || d > 12 || btn) return;
+        if (/^btn_(confirm|ok|sure|know|gotit)$/i.test(n.name)) { btn = n.name; return; }
+        try { n.children.forEach(x => fallback(x, d + 1)); } catch (e) {}
+      };
+      fallback(mod, 0);
+    }
+    return { ok: true, hit: true, mod: mod.name.replace(/^module_/, ''),
+             btn: btn || '', text: text.replace(/<[^>]+>/g, '').slice(0, 80) };
+  }
+  return { ok: true, hit: false };
+}
+"""
+
+
+def do_close_tips(page) -> int:
+    """「温馨提示」当广告处理：及时点「我知道了」关掉，避免挡住主界面
+
+    风控类提示（数据异常/第三方工具）不点，交给 core.check_ban 停机逻辑。
+    """
+    try:
+        res = page.evaluate(TIP_FIND_JS) or {}
+    except Exception:
+        return 0
+    if not res.get("ok") or not res.get("hit"):
+        return 0
+    name = res.get("mod") or ""
+    btn = res.get("btn") or ""
+    done = False
+    if btn and _tap_in_dlg(page, name, btn):
+        done = True
+    else:
+        done = bool((page.evaluate(WISH_CLOSE_JS, name) or {}).get("ok"))
+    if done:
+        core.log(f"温馨提示：已点「我知道了」关闭（{res.get('text') or name}）", mod="广告")
+        page.wait_for_timeout(600)
+        return 1
+    core.log(f"温馨提示：未点上按钮（{res.get('text') or name}）", mod="广告")
+    return 0
+
+
+# 平台页面（React/AntD）自己弹的「温馨提示」，例如「您已连续游玩长达 2 小时，请适当休息～」。
+# 它不在游戏 iframe 里，而是盖在游戏上方的 ant-modal，必须在外层页面点掉，否则一直挡操作。
+PAGE_TIP_JS = """
+() => {
+  const ban = (s) => s.indexOf('数据异常') >= 0 || s.indexOf('第三方') >= 0
+      || s.indexOf('加急修复') >= 0 || s.indexOf('非官方') >= 0
+      || s.indexOf('无法正常登录') >= 0;
+  const wraps = Array.from(document.querySelectorAll('.ant-modal-wrap, .ant-modal-root'))
+    .filter(w => {
+      const text = (w.innerText || '');
+      if (text.indexOf('温馨提示') < 0) return false;
+      const st = getComputedStyle(w);
+      if (st.display === 'none' || st.visibility === 'hidden') return false;
+      const r = w.getBoundingClientRect();
+      return r.width > 0 && r.height > 0;
+    });
+  for (const w of wraps) {
+    const text = (w.innerText || '').replace(/\\s+/g, ' ').trim();
+    if (ban(text)) return { hit: true, ban: true, text: text.slice(0, 80) };
+    const btn = Array.from(w.querySelectorAll('button'))
+      .find(b => (b.innerText || '').trim() === '我知道了');
+    if (!btn) continue;
+    try {
+      btn.click();
+      return { hit: true, clicked: true, text: text.slice(0, 80) };
+    } catch (e) {
+      return { hit: true, clicked: false, err: String(e), text: text.slice(0, 80) };
+    }
+  }
+  return { hit: false };
+}
+"""
+
+
+def do_close_page_tips(page) -> int:
+    """关闭平台页面（游戏 iframe 外层）的「温馨提示」弹窗，避免遮罩挡住游戏点击"""
+    try:
+        res = page.evaluate(PAGE_TIP_JS) or {}
+    except Exception:
+        return 0
+    if not res.get("hit"):
+        return 0
+    if res.get("ban"):
+        return 0        # 风控类提示不点，交给停机检测
+    if res.get("clicked"):
+        core.log(f"平台温馨提示：已点「我知道了」关闭（{res.get('text') or ''}）", mod="广告")
+        page.wait_for_timeout(500)
+        return 1
+    core.log(f"平台温馨提示：找到了但没点上（{res.get('err') or ''}）", mod="广告")
+    return 0
+
+
 def do_close_kick(page) -> int:
     """检测「账号已在其他设备登录」提示框：点「确定」，并返回 1 让主循环快速重登"""
     global _kick_active

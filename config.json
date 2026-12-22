@@ -13,16 +13,16 @@
     "garden": {
       "enabled": true,
       "mode": "stock",
-      "plant_under": 370,
+      "plant_under": 3700,
       "layout": [
-        {
-          "quality": "仙品",
-          "name": "花阶聆音",
-          "plots": 32
-        },
         {
           "quality": "普品",
           "name": "蓝星眼琉璃草",
+          "plots": 32
+        },
+        {
+          "quality": "仙品",
+          "name": "花阶聆音",
           "plots": 32
         },
         {
@@ -56,9 +56,9 @@
           "plots": 0
         }
       ],
-      "default_mode": "flower",
+      "default_mode": "empty",
       "default_quality": "凡品",
-      "default_name": "紫桔梗",
+      "default_name": "蒲公英",
       "water": true,
       "free_speedup": true
     },
@@ -79,8 +79,7 @@
       "types": [
         "satin",
         "decorate",
-        "team",
-        "normal"
+        "team"
       ]
     },
     "racks": {
@@ -99,7 +98,7 @@
       "interval": 120
     },
     "race": {
-      "enabled": true,
+      "enabled": false,
       "score_min": 21,
       "window": "周二 09:00 – 周日 21:00",
       "types": [
@@ -136,6 +135,20 @@
       "enabled": true,
       "interval": 30
     },
+    "night": {
+      "enabled": true,
+      "start": "00:00",
+      "end": "07:00",
+      "interval": 240,
+      "plant": true,
+      "orders": true,
+      "guild": false,
+      "rack": true,
+      "daily": true,
+      "biz": true,
+      "ads": true,
+      "game": false
+    },
     "package": {
       "enabled": true
     },
@@ -150,7 +163,7 @@
       "gapMax": 12
     },
     "shareReward": {
-      "enabled": true,
+      "enabled": false,
       "maxPerRound": 2,
       "gapMin": 15,
       "gapMax": 20

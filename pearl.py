@@ -9,6 +9,12 @@
 hasVideo=1，奖励珍珠 1006×500），调用 `UT.share(10, {opType:1})` 看广告领取。
 控制台按钮写请求文件，挂机下一轮在轮末执行，结果写入 `pearl_free_state.json`。
 
+「每日领取雇佣书」：`gs.pearl.recvDailyFree`（`pearlCtrl.recvDailyFree`，无参数），
+服务端每日只允许领一次，奖励 2 个雇佣书（道具 1003）。领取日期记录在
+`pearlCtrl.d.recvDailyDate`（服务端时间），按本地日期判断今天是否已领。
+控制台按钮同样写请求文件 `pearl_hire.request`，挂机下一轮执行，
+结果写入 `pearl_hire_state.json`。
+
 「珍珠抽奖」：`pearlCtrl.draw(count)`（`gs.pearl.draw`），100 珍珠/次。
 奖池为固定权重（总权重 10000）：188 元宝、88 元宝、金币×80000、水滴×180、
 加速卡×180、花坊币×180 各 0.6%，材料×15 共 8.4%，其余 88% 为普通奖；
@@ -29,7 +35,46 @@ import core
 ROOT = Path(__file__).resolve().parent
 FREE_REQUEST_FILE = ROOT / "pearl_free.request"
 FREE_STATE_FILE = ROOT / "pearl_free_state.json"
+HIRE_REQUEST_FILE = ROOT / "pearl_hire.request"
+HIRE_STATE_FILE = ROOT / "pearl_hire_state.json"
+HIRE_DAILY_FREE = 2            # 每日免费领取的雇佣书数量（服务端下发）
 PLACES_STATE_FILE = ROOT / "pearl_state.json"   # 各采集位雇佣状态（控制台展示）
+# 所有采集位都在劳动中时的最长复查间隔；有劳动结束时间则以倒计时为准
+PEARL_IDLE = 600.0
+_due_at = 0.0
+
+
+def due_at() -> float:
+    """下一次需要处理珍珠采集的时刻（本地倒计时；0 表示立即）"""
+    return _due_at
+
+
+def cap_wait(wait: float) -> float:
+    """把主循环等待截到采集位劳动结束时刻，空闲时不再反复轮询"""
+    if _due_at <= 0:
+        return wait
+    left = _due_at - time.time() - 0.5
+    if left <= 0:
+        return min(wait, 15.0)
+    return min(wait, left)
+
+
+def _schedule(places, acted: int = 0, fail: bool = False) -> float:
+    """按采集位劳动结束时间安排下一次处理；有空位则尽快补雇"""
+    global _due_at
+    now = time.time()
+    if fail:
+        _due_at = now + 120.0
+        return _due_at
+    ends = [(p.get("laborEndTime") or 0) / 1000.0 for p in places
+            if (p.get("laborEndTime") or 0) / 1000.0 > now]
+    if ends:
+        _due_at = min(ends)
+    elif any(p.get("empty") and not p.get("locked") for p in places):
+        _due_at = now + 180.0       # 有空位但本轮没雇上（无候选/雇佣书不足）
+    else:
+        _due_at = now + PEARL_IDLE
+    return _due_at
 DRAW_STATE_FILE = ROOT / "pearl_draw_state.json"
 DRAW_REQUEST_FILE = ROOT / "pearl_draw.request"
 DRAW_LOG_FILE = ROOT / "pearl_draw_calls.jsonl"   # 每次抽奖接口的请求与完整回包
@@ -211,9 +256,12 @@ def pearl_wait(page, timeout: float = 8.0) -> dict:
 
 def do_pearls(page, args) -> int:
     """珍珠采集：采集位空缺时从「好友」或「世界」雇佣（不自动收取珍珠）"""
+    if time.time() < _due_at - 1.0:
+        return 0
     st = page.evaluate(PEARL_STATE_JS)
     if not st.get("ok"):
         core.log(f"珍珠采集跳过：{st.get('reason')}")
+        _schedule([], fail=True)
         return 0
 
     places = st["places"]
@@ -232,15 +280,18 @@ def do_pearls(page, args) -> int:
     if args.dry_run:
         core.log(f"  [珍珠] {brief(places)}；待收珍珠={can_recv}，雇佣书={st.get('hireItemCnt')}，"
                  f"来源={source_label}，单轮上限={hire_cap}")
+        _schedule(places)
         return 0
 
     acted = 0
     # 空缺采集位 → 从「好友」/「世界」雇佣
     empty = [p for p in places if p["empty"] and not p["locked"]]
     if not empty:
+        _schedule(places)
         return acted
     if (st.get("hireItemCnt") or 0) <= 0:
         core.log("珍珠雇佣跳过：雇佣书不足（需要道具 1003）")
+        _schedule(places)
         return acted
 
     cands: list[dict] = []
@@ -251,6 +302,7 @@ def do_pearls(page, args) -> int:
         page.evaluate(PEARL_CANDS_JS, source_idx)
     except Exception as e:
         core.log(f"珍珠雇佣跳过：候选列表请求失败（{e!r}）")
+        _schedule(places, fail=True)
         return acted
     end = time.time() + 12.0
     rec = {}
@@ -262,16 +314,19 @@ def do_pearls(page, args) -> int:
     core.note_rqst(bool(rec.get("done")))
     if not rec.get("done"):
         core.log("珍珠雇佣跳过：候选列表响应超时")
+        _schedule(places, fail=True)
         return acted
     if rec.get("err"):
         core.log(f"珍珠雇佣跳过：{source_label}候选列表读取失败（{rec['err']}）")
         core.note_denied("珍珠候选列表读取失败")
+        _schedule(places, fail=True)
         return acted
     cands = [{"uid": r["uid"], "name": r.get("name") or f"uid{r['uid']}", "lvl": r.get("lvl") or 0}
              for r in (rec.get("rows") or []) if r.get("uid") and not r.get("busy")]
 
     if not cands:
         core.log(f"珍珠雇佣跳过：{brief(empty)}「{source_label}」列表没有可雇佣玩家")
+        _schedule(places)
         return acted
 
     for p in empty:
@@ -303,6 +358,7 @@ def do_pearls(page, args) -> int:
             page.wait_for_timeout(int(random.uniform(args.jitter, args.jitter * 2) * 1000))
         if not hired:
             core.log(f"珍珠雇佣 位{p['placeId']} 放弃：没有可用候选")
+    _schedule(places, acted)
     return acted
 
 
@@ -556,6 +612,177 @@ def claim_free(page, max_times: int = 2) -> dict:
                   "total_gain": total_gain, "claims": claims[-50:]})
     return {"ok": bool(done), "count": done, "gain": gained,
             "error": last_err, "today_gain": today_gain, "total_gain": total_gain}
+
+
+# --------------------------------------------------------------------------
+# 每日领取雇佣书（gs.pearl.recvDailyFree，每天 1 次，奖励 2 个雇佣书）
+# --------------------------------------------------------------------------
+
+HIRE_DAILY_STATE_JS = """
+() => {
+  const f = document.getElementById('game-iframe');
+  if (!f) return { ok: false, reason: '游戏窗口不可用' };
+  const W = f.contentWindow, G = W.G;
+  if (!G || !G.pearlCtrl) return { ok: false, reason: '珍珠接口不可用' };
+  const pad = (n) => String(n).padStart(2, '0');
+  const fmt = (d) => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+  const today = fmt(new Date());
+  let claimedAt = '', claimedDate = '';
+  try {
+    // recvDailyDate 是服务端记录的上次领取时间（UTC ISO），按浏览器本地时区换算成日期
+    const raw = G.pearlCtrl.d && G.pearlCtrl.d.recvDailyDate;
+    if (raw) { claimedAt = new Date(raw).toISOString(); claimedDate = fmt(new Date(raw)); }
+  } catch (e) {}
+  let hire = 0;
+  try { hire = Number(G.usrCtrl.getItemNum(1003)) || 0; } catch (e) {}
+  return { ok: true, today, claimed_date: claimedDate, claimed_at: claimedAt,
+           claimed: claimedDate === today, hire };
+}
+"""
+
+HIRE_DAILY_CLAIM_JS = """
+() => new Promise((resolve) => {
+  const f = document.getElementById('game-iframe');
+  if (!f) return resolve({ ok: false, err: '游戏窗口不可用' });
+  const G = f.contentWindow.G;
+  if (!G || !G.pearlCtrl || typeof G.pearlCtrl.recvDailyFree !== 'function') {
+    return resolve({ ok: false, err: '珍珠每日领取接口不可用' });
+  }
+  let done = false;
+  const finish = (v) => { if (!done) { done = true; resolve(v); } };
+  setTimeout(() => finish({ ok: false, err: '领取超时' }), 15000);
+  try {
+    // recvDailyFree(成功回调, 失败回调)：服务端每日只放行一次
+    G.pearlCtrl.recvDailyFree(
+      () => finish({ ok: true }),
+      (e) => finish({ ok: false,
+                      err: (e && (e.msg || e.reason || e.message)) || '领取失败' }));
+  } catch (e) {
+    finish({ ok: false, err: String((e && e.message) || e) });
+  }
+})
+"""
+
+
+def read_hire_state() -> dict:
+    try:
+        data = json.loads(HIRE_STATE_FILE.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def _write_hire_state(data: dict) -> None:
+    merged = read_hire_state()
+    merged.update(data)
+    merged["updated_at"] = time.strftime("%Y-%m-%d %H:%M:%S")
+    try:
+        tmp = HIRE_STATE_FILE.with_name(HIRE_STATE_FILE.name + ".tmp")
+        tmp.write_text(json.dumps(merged, ensure_ascii=False, indent=2), encoding="utf-8")
+        os.replace(tmp, HIRE_STATE_FILE)
+    except OSError as e:
+        core.log(f"领取雇佣书：写状态失败：{e}")
+
+
+def read_hire_daily(page) -> dict:
+    """读取今日雇佣书领取状态；接口异常返回 {ok: False, reason}"""
+    try:
+        return page.evaluate(HIRE_DAILY_STATE_JS) or {}
+    except Exception as e:
+        return {"ok": False, "reason": f"读取失败：{e!r}"}
+
+
+def take_hire_request() -> bool:
+    """控制台点了「领取雇佣书」：挂机下一轮读取并删除请求文件"""
+    try:
+        if not HIRE_REQUEST_FILE.exists():
+            return False
+        if time.time() - HIRE_REQUEST_FILE.stat().st_mtime > 600:
+            HIRE_REQUEST_FILE.unlink()
+            return False
+        HIRE_REQUEST_FILE.unlink()
+        return True
+    except OSError as e:
+        core.log(f"领取雇佣书：读取请求失败：{e}")
+        return False
+
+
+def poll_hire_state(page) -> None:
+    """每轮同步一次每日雇佣书状态：手机端领过也能补记今日/累计"""
+    info = read_hire_daily(page)
+    if not info.get("ok"):
+        return
+    today = info.get("today") or ""
+    hire = int(info.get("hire") or 0)
+    claimed = bool(info.get("claimed"))
+    prev = read_hire_state()
+    same_day = prev.get("today_date") == today
+    today_gain = int(prev.get("today_gain") or 0) if same_day else 0
+    total_gain = int(prev.get("total_gain") or 0)
+    claims = list(prev.get("claims") or [])
+    # 今天第一次变成「已领取」且有历史基线：补记奖励数量（手动端领取也能统计到）
+    if claimed and not (same_day and prev.get("claimed")):
+        gain = max(0, hire - int(prev.get("hire_item") or 0)) if same_day else HIRE_DAILY_FREE
+        if gain:
+            today_gain += gain
+            total_gain += gain
+            claims.append({"at": time.strftime("%Y-%m-%d %H:%M:%S"),
+                           "gain": gain, "kind": "manual"})
+            core.log(f"领取雇佣书：补记今日领取 +{gain} 本（今日 +{today_gain}）")
+    _write_hire_state({"ok": True, "today_date": today, "claimed": claimed,
+                       "claimed_at": info.get("claimed_at") or "",
+                       "hire_item": hire, "today_gain": today_gain,
+                       "total_gain": total_gain, "claims": claims[-50:],
+                       "last_error": ""})
+
+
+def claim_daily_hire(page) -> dict:
+    """领取每日免费雇佣书；今天已领过则直接返回（不重复发请求）"""
+    info = read_hire_daily(page)
+    if not info.get("ok"):
+        msg = info.get("reason") or "读取每日领取状态失败"
+        core.log(f"领取雇佣书：{msg}")
+        _write_hire_state({"ok": False, "last_error": msg})
+        return {"ok": False, "error": msg}
+    if info.get("claimed"):
+        core.log(f"领取雇佣书：今日已领取（{info.get('claimed_at') or '—'}），无需重复领取")
+        poll_hire_state(page)
+        return {"ok": True, "done": True, "claimed": True}
+
+    before = int(info.get("hire") or 0)
+    core.log(f"领取雇佣书：发起 gs.pearl.recvDailyFree（现有 {before} 本）…")
+    r = page.evaluate(HIRE_DAILY_CLAIM_JS) or {}
+    after = read_hire_daily(page)
+    # 失败回调也可能是「今日已领」：以服务端记录的领取日期为准再确认一次
+    if not r.get("ok") and not after.get("claimed"):
+        err = r.get("err") or "领取失败"
+        core.log(f"领取雇佣书：{err}")
+        _write_hire_state({"ok": False, "last_error": err, "hire_item": before})
+        return {"ok": False, "error": err}
+    core.note_rqst(True)
+
+    # 奖励与领取日期由服务端下发，最多等 5 秒
+    deadline = time.time() + 5
+    while time.time() < deadline and not after.get("claimed"):
+        page.wait_for_timeout(500)
+        after = read_hire_daily(page)
+    hire = int(after.get("hire") or before)
+    gained = max(0, hire - before)
+    prev = read_hire_state()
+    today = after.get("today") or time.strftime("%Y-%m-%d")
+    same_day = prev.get("today_date") == today
+    today_gain = (int(prev.get("today_gain") or 0) if same_day else 0) + gained
+    total_gain = int(prev.get("total_gain") or 0) + gained
+    claims = list(prev.get("claims") or [])
+    claims.append({"at": time.strftime("%Y-%m-%d %H:%M:%S"), "gain": gained, "kind": "bot"})
+    _write_hire_state({"ok": True, "today_date": today, "claimed": bool(after.get("claimed")),
+                       "claimed_at": after.get("claimed_at") or "",
+                       "hire_item": hire, "today_gain": today_gain,
+                       "total_gain": total_gain, "claims": claims[-50:],
+                       "last_gain": gained, "last_ok_at": time.time(), "last_error": ""})
+    core.log(f"领取雇佣书：成功 +{gained} 本（现有 {hire} 本，今日 +{today_gain}）")
+    return {"ok": True, "done": True, "gain": gained, "hire_item": hire,
+            "today_gain": today_gain, "total_gain": total_gain}
 
 
 # --------------------------------------------------------------------------

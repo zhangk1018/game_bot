@@ -280,7 +280,7 @@
     position:fixed;right:20px;top:76px;background:#1b2b21;border:1px solid var(--line);
     border-radius:10px;padding:10px 14px;font-size:12px;color:var(--text);
     box-shadow:var(--shadow);opacity:0;transform:translateY(-8px);transition:.2s;z-index:30;
-    max-width:420px;
+    max-width:420px;pointer-events:none;   /* 隐藏时不拦截点击，否则会盖住右侧页签 */
   }
   .toast.show{opacity:1;transform:none}
   ::-webkit-scrollbar{width:10px;height:10px}
@@ -408,6 +408,7 @@ var SHOP_GIFT = {};         // 免费元宝礼包领取状态（来自 shop_gift
 var WELFARE = {};           // 福利宝箱状态（来自 welfare_state.json）
 var RACKS = {};             // 花架售卖状态（来自 racks_state.json）
 var PEARL_FREE = {};        // 免费珍珠领取状态（来自 pearl_free_state.json）
+var PEARL_HIRE = {};        // 每日雇佣书领取状态（来自 pearl_hire_state.json）
 var PEARL_PLACES = {};      // 各采集位雇佣状态（来自 pearl_state.json）
 var PEARL_DRAW = {};        // 珍珠抽奖状态（来自 pearl_draw_state.json）
 var GUILD = {};             // 公会地块状态（来自 guild_state.json）
@@ -493,6 +494,7 @@ function init(){
                withTimeout(fetchJSON('/api/water'), 3000),
                withTimeout(fetchJSON('/api/shop/gift'), 3000),
                withTimeout(fetchJSON('/api/pearl/free'), 3000),
+               withTimeout(fetchJSON('/api/pearl/hire'), 3000),
                withTimeout(fetchJSON('/api/welfare'), 3000),
                withTimeout(fetchJSON('/api/racks'), 3000),
                withTimeout(fetchJSON('/api/feast/state'), 3000),
@@ -503,9 +505,9 @@ function init(){
                withTimeout(fetchJSON('/api/ant/status'), 3000)])
     .then(function(res){
       var cfgRes = res[0], flowerRes = res[1], stateRes = res[2], waterRes = res[3],
-          shopRes = res[4], pearlFreeRes = res[5], welfareRes = res[6], racksRes = res[7],
-          feastRes = res[8], spoolRes = res[9], meowRes = res[10],
-          cleanRes = res[11], guildRes = res[12], antRes = res[13];
+          shopRes = res[4], pearlFreeRes = res[5], hireRes = res[6], welfareRes = res[7],
+          racksRes = res[8], feastRes = res[9], spoolRes = res[10], meowRes = res[11],
+          cleanRes = res[12], guildRes = res[13], antRes = res[14];
       if (!cfgRes || !cfgRes.config){
         toast('读取配置失败，请刷新页面重试');
         return;
@@ -522,6 +524,7 @@ function init(){
       WATER = (waterRes && waterRes.water) || {};
       SHOP_GIFT = (shopRes && shopRes.gift) || {};
       PEARL_FREE = (pearlFreeRes && pearlFreeRes.free) || {};
+      PEARL_HIRE = (hireRes && hireRes.hire) || {};
       PEARL_PLACES = (pearlFreeRes && pearlFreeRes.places) || {};
       PEARL_DRAW = (pearlFreeRes && pearlFreeRes.draw) || {};
       GUILD = (guildRes && guildRes.ok) ? guildRes : {};
@@ -549,6 +552,7 @@ function init(){
       pollEvery(pollWelfare, 10000);
       pollEvery(pollRacks, 10000);
       pollEvery(pollPearlFree, 10000);
+      pollEvery(pollPearlHire, 10000);
       pollEvery(pollGuild, 10000);
       pollEvery(pollFeast, 5000);
       pollEvery(pollSpool, 30000);
@@ -826,6 +830,11 @@ function homeHtml(){
           '<div class="claim-row">' +
             '<button class="btn mini primary" data-role="pearl-free">免费珍珠领取</button>' +
             '<span class="home-sub" id="pearlFreeStatus">' + esc(pearlFreeText()) + '</span>' +
+          '</div>' +
+          '<div class="claim-row">' +
+            '<button class="btn mini primary" data-role="pearl-hire"' +
+              (pearlHireClaimedToday() ? ' disabled' : '') + '>领取雇佣书</button>' +
+            '<span class="home-sub" id="pearlHireStatus">' + esc(pearlHireText()) + '</span>' +
           '</div>' +
           '<div class="claim-row">' +
             '<button class="btn mini primary" data-role="welfare-draw">福利宝箱抽奖</button>' +
@@ -1437,6 +1446,40 @@ function pollPearlFree(){
     PEARL_DRAW = j.draw || {};
     updatePearlFreeDom();
     updatePearlPlacesDom();
+  }).catch(function(){});
+}
+
+/* ---- 每日领取雇佣书（gs.pearl.recvDailyFree，每天 2 本） ---- */
+function pearlHireClaimedToday(){
+  // 跨零点后状态文件还是昨天的「已领取」，必须连同日期一起比对
+  var h = PEARL_HIRE || {};
+  var d = new Date();
+  var ymd = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') +
+            '-' + String(d.getDate()).padStart(2, '0');
+  return !!h.claimed && h.today_date === ymd;
+}
+
+function pearlHireText(){
+  var h = PEARL_HIRE || {};
+  if (!h.updated_at) return '等待挂机同步（每日 2 个）';
+  var own = (h.hire_item !== undefined) ? (' · 现有 ' + fmtBal(h.hire_item) + ' 本') : '';
+  if (pearlHireClaimedToday()) return '今日已领 +' + Number(h.today_gain || 0) + own;
+  if (h.ok === false && h.last_error) return '上次失败：' + h.last_error + own;
+  return '今日可领 2 个' + own;
+}
+
+function updatePearlHireDom(){
+  var el = document.getElementById('pearlHireStatus');
+  if (el) el.textContent = pearlHireText();
+  var btn = document.querySelector('[data-role="pearl-hire"]');
+  if (btn && btn.dataset.busy !== '1') btn.disabled = pearlHireClaimedToday();
+}
+
+function pollPearlHire(){
+  fetchJSON('/api/pearl/hire').then(function(j){
+    if (!j || !j.ok) return;
+    PEARL_HIRE = j.hire || {};
+    updatePearlHireDom();
   }).catch(function(){});
 }
 
@@ -2260,6 +2303,23 @@ grid.addEventListener('click', function(e){
     }).catch(function(err){
       pbtn.disabled = false;
       pbtn.dataset.busy = '0';
+      toast('提交失败：' + err);
+    });
+    return;
+  }
+  if (e.target.dataset.role === 'pearl-hire'){
+    var hbtn = e.target;
+    hbtn.disabled = true;
+    hbtn.dataset.busy = '1';
+    fetchJSON('/api/pearl/hire', {method: 'POST', body: '{}'}).then(function(j){
+      hbtn.dataset.busy = '0';
+      if (!j.ok) hbtn.disabled = false;
+      toast(j.ok ? (j.msg || '已提交') : ('提交失败：' + (j.error || '未知错误')));
+      setTimeout(pollPearlHire, 3000);
+      setTimeout(pollPearlHire, 20000);
+    }).catch(function(err){
+      hbtn.disabled = false;
+      hbtn.dataset.busy = '0';
       toast('提交失败：' + err);
     });
     return;

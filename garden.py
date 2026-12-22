@@ -150,6 +150,32 @@ def is_mature(x: dict) -> bool:
     return x.get("state") == 2 and left is not None and left <= 0
 
 
+# 收获前等服务端成熟推送的最长时间：本地倒计时已到、推送还没到时先短等
+SERVER_PUSH_WAIT = 3.0
+
+
+def wait_push(page, lands: list[dict], timeout: float = SERVER_PUSH_WAIT) -> list[dict]:
+    """收获前优先等服务端把成熟状态推下来。
+
+    本地倒计时已到（state=2、leftSec≤0）但服务端还没推 state=3 时先短等重读。
+    凭本地估算立刻发收获请求，服务端多半回「未生效」，等于白多一次写请求。
+    """
+    if any(x["state"] == 3 for x in lands):
+        return lands
+    if not any(x["state"] == 2 and is_mature(x) for x in lands):
+        return lands
+    latest = lands
+    end = time.time() + timeout
+    while not core.STOP and time.time() < end:
+        page.wait_for_timeout(300)
+        latest = read_lands(page).get("lands") or latest
+        if any(x["state"] == 3 for x in latest):
+            break
+        if not any(x["state"] == 2 and is_mature(x) for x in latest):
+            break
+    return latest
+
+
 def flower_meta() -> dict[int, dict]:
     """读取 flower_stats.json 的 owned：{花 id: {name, lv, perPlotHarvest}}"""
     try:
@@ -1656,10 +1682,10 @@ BUSY_HARVEST_GAP = 20.0
 _last_busy_harvest = 0.0
 
 
-def harvest_only(page, args) -> int:
-    """竞赛任务即将开出、其它功能暂停时，只保留「收成熟鲜花」这一件事。
+def harvest_only(page, args, why: str = "竞赛独占期间") -> int:
+    """只保留「收成熟鲜花」这一件事：不种、不浇、不加速。
 
-    不种、不浇、不加速，避免和竞赛抢任务；没有成熟鲜花时立即返回。
+    竞赛任务即将开出、以及夜间低写入时段都用它；没有成熟鲜花时立即返回。
     """
     global _last_busy_harvest
     now = time.time()
@@ -1670,11 +1696,14 @@ def harvest_only(page, args) -> int:
         return 0
     lands = data["lands"]
     _prune_race_lands(lands, _race_lands)
+    # 同样以服务端推送的成熟状态为准：本地倒计时到点但还没推送时先短等，避免无效收获
+    lands = wait_push(page, lands)
     mature = [x for x in lands if is_mature(x) and not x["busy"]]
     if not mature:
         return 0
     _last_busy_harvest = now
-    core.log(f"竞赛独占期间收获成熟鲜花 {len(mature)} 块", mod="公会竞赛")
+    core.log(f"{why}收获成熟鲜花 {len(mature)} 块",
+             mod="公会竞赛" if why == "竞赛独占期间" else "鲜花种植")
     acted, _, _ = harvest_all(page, lands, args)
     return acted
 
@@ -1763,6 +1792,9 @@ def run(page, args) -> tuple[int, int, int, bool]:
 
     lands = data["lands"]
     limit = getattr(args, "free_speedup", FREE_SPEEDUP_SEC)
+    if getattr(args, "night_now", False):
+        # 夜间不做免费加速（省写请求），但按自然成熟时间准点唤醒收获
+        limit = 0
     _due_at = compute_due(lands, limit)
     # 免费加速窗口也作为唤醒点：剩余 ≤limit 时立刻回来加速，不靠轮询碰运气
     _harvest_due_at = compute_harvest_due(lands, limit)
@@ -1776,6 +1808,10 @@ def run(page, args) -> tuple[int, int, int, bool]:
     if sped:
         lands = wait_matured(page, sped)
         _prune_race_lands(lands, _race_lands)
+    # 收获前优先用服务端推送的成熟状态：本地倒计时到点但推送未到时先短等，
+    # 避免凭本地估算发一次无效的收获写请求
+    if not args.dry_run:
+        lands = wait_push(page, lands)
 
     counts = {0: 0, 1: 0, 2: 0, 3: 0}
     unknown = 0
@@ -2206,25 +2242,17 @@ def run(page, args) -> tuple[int, int, int, bool]:
                         if ok2:
                             acted += 1
                         time.sleep(bid(x))
-            # 浇水后紧接着批量收花：浇水会让一部分地块直接进入成熟，不能等下一轮
-            h_acted, h_attempts, h_touched = harvest_all(
-                page, read_lands(page).get("lands") or [], args)
-            acted += h_acted
-            attempts += h_attempts
-            touched += h_touched
-            if h_acted:
-                core.log(f"浇水后立即收花 {h_acted} 块")
+            # 浇水会让一部分地块直接进入成熟：等服务端推送后紧接着收一次，不等下一轮
+            if not core.STOP:
+                fresh = wait_push(page, read_lands(page).get("lands") or [])
+                mature_now = [x for x in fresh if is_mature(x) and not x["busy"]]
+                if mature_now:
+                    core.log(f"浇水后立即收获：{len(mature_now)} 块已成熟")
+                    h_acted, _h_att, _h_ok = harvest_all(page, mature_now, args)
+                    acted += h_acted
 
-    # 一轮跑下来可能又有地块进入免费加速窗口：加速成功后立刻补一轮收获，不等下一轮轮询
-    sped = free_speedup(page, read_lands(page).get("lands") or [], limit)
-    if sped:
-        lands = wait_matured(page, sped)
-        n_acted, n_attempts, n_touched = harvest_all(page, lands, args)
-        acted += n_acted
-        attempts += n_attempts
-        touched += n_touched
-        if n_acted:
-            core.log(f"免费加速后补收 {n_acted} 块")
+    # 注：本轮进入免费加速窗口的地块统一放到下一轮开头处理（compute_harvest_due 会
+    # 在窗口开启时提前唤醒），避免同一轮里反复「加速→收获」多发两次写请求。
 
     # 浇水/收获结束后再写一次水滴状态，页面上的「缺水」就能反映本轮结果
     if not args.dry_run and getattr(args, "water", False) and getattr(args, "water_drops", True):

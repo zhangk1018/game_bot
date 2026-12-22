@@ -739,6 +739,28 @@ def note_denied(kind: str = "") -> bool:
     return True
 
 
+def risk_stop(kind: str = "") -> None:
+    """写请求被服务端 code=5000 拒绝：立即停机。
+
+    实战记录：2026-12-20 03:08 花架上架 5000 后 5 秒锁号；2026-12-20 16:26:50
+    顾客单制作 5000 与锁号同一秒。写请求被拒后再发请求只会加重判定，
+    所以这里不等累计次数，一次就停。
+    """
+    global STOP
+    if STOP:
+        return
+    text = f"写请求被服务端拒绝（{kind or '未知'}，code=5000），立即停机避免锁号"
+    try:
+        LOG_DIR.mkdir(exist_ok=True)
+        with open(LOG_DIR / "ban_state.json", "w", encoding="utf-8") as f:
+            json.dump({"at": time.strftime("%Y-%m-%d %H:%M:%S"), "text": text},
+                      f, ensure_ascii=False)
+    except OSError:
+        pass
+    log(f"[风控] {text} —— 请人工确认账号状态后再启动", mod="风控")
+    STOP = True
+
+
 # ===== 广告领奖链路：建单 → 模拟观看 → 领取 =====
 # 旧客户端：不用 UT.share：它内部有个「分享进行中」的闭包标记，一旦某次流程被中断
 # （例如广告播放中途点了停止），标记永久为真，之后所有 UT.share 调用都会静默无操作、

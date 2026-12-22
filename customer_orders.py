@@ -174,6 +174,13 @@ async (args) => {
   let crafted = 0;
   if (stock < need) {
     if (!vase || !(flowers || []).length) return { ok: false, reason: '缺少花艺配方' };
+    // 只提交客户端「可制作列表」里的配方：未解锁/等级不足的配方服务端会直接回 5000，
+    // 而这种被拒的写请求实测会在数秒内触发角色数据锁定，绝对不能在客户端盲目制作。
+    let craftable = null;
+    try { craftable = (art.d && art.d.makeList) ? art.d.makeList.map(Number) : null; } catch (e) {}
+    if (craftable && craftable.length && craftable.indexOf(Number(args[1])) < 0) {
+      return { ok: false, reason: '配方未解锁（不在可制作列表）' };
+    }
     const lack = need - stock;
     for (const fid of flowers) {
       if ((Number(G.usrCtrl.getItemNum(fid)) || 0) < lack) {
@@ -400,8 +407,12 @@ def do_orders(page, args) -> int:
             reason = res.get("reason") or "未知原因"
             core.log(f"  顾客单 npc={npc} 跳过：{reason}")
             if "5000" in reason:
+                # 写请求被服务端拒绝：实测 0~5 秒内就会锁角色数据，立即停机
                 core.note_denied("顾客单交付/制作 code=5000")
-            if "花材不足" in reason or "缺少花艺配方" in reason:
+                core.risk_stop("顾客单制作/交付")
+                _craft_cooldown[npc] = time.time() + 1800
+            if ("花材不足" in reason or "缺少花艺配方" in reason
+                    or "配方未解锁" in reason):
                 # 缺花材/无配方短期内不会恢复，冷却 10 分钟避免反复尝试
                 _craft_cooldown[npc] = time.time() + CRAFT_COOLDOWN_SEC
             continue

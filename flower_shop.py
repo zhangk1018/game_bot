@@ -18,6 +18,45 @@ import resident_orders
 ROOT = Path(__file__).resolve().parent
 STATE_FILE = ROOT / "racks_state.json"
 
+# 花架没有待收/可上架时的最长复查间隔；有倒计时则以台位结束时间为准
+RACK_IDLE = 600.0
+_due_at = 0.0
+
+
+def due_at() -> float:
+    """下一次需要处理花架的时刻（本地倒计时；0 表示立即）"""
+    return _due_at
+
+
+def cap_wait(wait: float) -> float:
+    """把主循环等待截到花架下一次处理时刻，避免空闲时反复轮询"""
+    if _due_at <= 0:
+        return wait
+    left = _due_at - time.time() - 0.5
+    if left <= 0:
+        return min(wait, 15.0)      # 到点：最多 15 秒内处理，失败也不会空转
+    return min(wait, left)
+
+
+def _schedule(racks, acted: int = 0, fail: bool = False) -> float:
+    """按台位倒计时安排下一次处理：售卖结束就收金币，空台则尽快补货"""
+    global _due_at
+    now = time.time()
+    if fail:
+        _due_at = now + 120.0
+        return _due_at
+    selling = [r.get("end_at") or 0 for r in racks
+               if (r.get("end_at") or 0) > now]
+    if selling:
+        _due_at = min(selling)
+    elif acted:
+        _due_at = now + 300.0       # 本轮刚上架，等售卖进度推进
+    elif any(r.get("state") == 0 for r in racks):
+        _due_at = now + 120.0       # 空台但本轮没补上（库存/加成问题）
+    else:
+        _due_at = now + RACK_IDLE
+    return _due_at
+
 RACK_STATE_JS = """
 () => {
   const W = document.getElementById('game-iframe').contentWindow;
@@ -229,9 +268,13 @@ def do_racks(page, args) -> int:
 
     收金币和上架前都会先确保广告加成有效：无效则先看广告领取，再继续。
     """
+    # 倒计时未到就不用读界面、更不用发写请求
+    if time.time() < _due_at - 1.0:
+        return 0
     st = read_racks(page)
     if not st.get("ok"):
         core.log(f"花架跳过：{st.get('reason')}")
+        _schedule([], fail=True)
         return 0
 
     racks = st["racks"]
@@ -255,23 +298,27 @@ def do_racks(page, args) -> int:
                      key=lambda x: x.get("unit", 0), reverse=plan["high"])
         if top:
             core.log(f"  [花架] 背包可售花艺（id, 单价, 数量）：{[(x['iid'], x['unit'], x['count']) for x in top[:5]]}")
-        else:
+        if not top:
             core.log("  [花架] 背包里没有可售花艺")
+        _schedule(racks)
         return 0
 
     acted = 0
     ready = [r for r in racks if r["state"] == 2]
     empty = [r for r in racks if r["state"] == 0]
     if not ready and not empty:
+        _schedule(racks)
         return 0
 
     # 收金币和上架都依赖「广告加成（双倍金币）」：未恢复前暂停整个花艺售卖
     ad = _ensure_bonus(page, args, "花艺售卖")
     if not ad.get("active"):
         if ad.get("reason") == "stopped":
+            _schedule(racks, fail=True)
             return 0        # 正在停止，加成结果留待下轮确认，不算失败
         core.log(f"花艺售卖暂停：广告加成未生效（{ad.get('reason') or '未知原因'}），"
                  f"等加成恢复后再收金币/上架（待收 {len(ready)} 台，空台 {len(empty)} 个）")
+        _schedule(racks, fail=True)
         return 0
 
     if ready:
@@ -285,6 +332,7 @@ def do_racks(page, args) -> int:
             core.log(f"花架收金币失败：{res.get('err') or '超时'}")
             if "5000" in str(res.get("err") or ""):
                 core.note_denied("花架收金币 code=5000")
+                core.risk_stop("花架收金币")
         page.wait_for_timeout(800)
         # 收取后满台会变成空台，重新读一次状态，避免用旧快照漏掉可上架的台
         fresh = read_racks(page)
@@ -293,6 +341,7 @@ def do_racks(page, args) -> int:
 
     empty = [r for r in racks if r["state"] == 0]
     if not empty:
+        _schedule(racks, acted)
         return acted
 
     sell_num = args.rack_num or st["sellNum"]
@@ -309,6 +358,7 @@ def do_racks(page, args) -> int:
              f"，可用花艺 {[(p['iid'], p['unit'], p['count']) for p in prices[:4]]}")
     if not prices:
         core.log("花架上架跳过：背包没有可售花艺")
+        _schedule(racks, acted)
         return acted
 
     for r in empty:
@@ -330,6 +380,10 @@ def do_racks(page, args) -> int:
                 break
             err = res.get("err") or "超时"
             core.log(f"花架上架 台{r['id']} 花艺 {p['iid']} 失败：{err}")
+            if "5000" in str(err):
+                # 写请求被拒：花架状态可能已变（客户端快照过期），立即停，别重试
+                core.note_denied("花架上架 code=5000")
+                core.risk_stop("花架上架")
             # 库存不足（code=301）就把这种花艺从候选剔除，换下一种
             if "301" in err or "不足" in err or "没有" in err:
                 p["count"] = 0
@@ -338,4 +392,5 @@ def do_racks(page, args) -> int:
         if not done:
             core.log(f"花架上架 台{r['id']} 跳过（没有可用花艺）")
         page.wait_for_timeout(int(random.uniform(args.jitter, args.jitter * 2) * 1000))
+    _schedule(racks, acted)
     return acted

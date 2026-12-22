@@ -4,11 +4,11 @@
  "phase": "已停止",
  "games_plan": 1,
  "games_done": 0,
- "moves": 56,
- "score": 17750,
- "items": 65,
+ "moves": 3,
+ "score": 0,
+ "items": 1840,
  "note": "体力不足，停止自动游玩",
- "updated_at": "2026-12-17 16:13:42",
+ "updated_at": "2026-12-20 17:57:07",
  "vit": 0,
  "mode": 0
 }

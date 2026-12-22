@@ -1,51 +1,60 @@
 {
-  "updated_at": "2026-12-19 19:53:36",
+  "updated_at": "2026-12-22 11:16:32",
   "total": 64,
   "rows": [
     {
-      "flowerId": 23005,
-      "name": "紫桔梗",
-      "growSec": 180,
-      "growTime": "03:00",
-      "plots": 40,
-      "remainingSec": 105,
+      "flowerId": 23029,
+      "name": "蒲公英",
+      "growSec": 1120,
+      "growTime": "18:40",
+      "plots": 28,
+      "remainingSec": 485,
       "leftCnt": 1
     },
     {
-      "flowerId": 23232,
-      "name": "蓝色满天星",
-      "growSec": 1800,
-      "growTime": "30:00",
+      "flowerId": 23074,
+      "name": "薄藤铁线莲",
+      "growSec": 1120,
+      "growTime": "18:40",
       "plots": 8,
-      "remainingSec": 108,
+      "remainingSec": 531,
       "leftCnt": 2
     },
     {
-      "flowerId": 23042,
-      "name": "紫色丁香花",
-      "growSec": 1640,
-      "growTime": "27:20",
-      "plots": 4,
-      "remainingSec": 527,
+      "flowerId": 23031,
+      "name": "紫色风信子",
+      "growSec": 1200,
+      "growTime": "20:00",
+      "plots": 8,
+      "remainingSec": 565,
+      "leftCnt": 3
+    },
+    {
+      "flowerId": 23032,
+      "name": "合欢花",
+      "growSec": 1240,
+      "growTime": "20:40",
+      "plots": 8,
+      "remainingSec": 669,
+      "leftCnt": 3
+    },
+    {
+      "flowerId": 23030,
+      "name": "紫马蹄莲",
+      "growSec": 1160,
+      "growTime": "19:20",
+      "plots": 8,
+      "remainingSec": 742,
       "leftCnt": 2
     },
     {
-      "flowerId": 23127,
-      "name": "曼陀罗华",
-      "growSec": 1800,
-      "growTime": "30:00",
-      "plots": 8,
-      "remainingSec": 1205,
-      "leftCnt": 1
-    },
-    {
-      "flowerId": 23041,
-      "name": "嫩绿洋桔梗",
-      "growSec": 1600,
-      "growTime": "26:40",
+      "flowerId": 23073,
+      "name": "白鹤芋",
+      "growSec": 1160,
+      "growTime": "19:20",
       "plots": 4,
-      "remainingSec": 1525,
-      "leftCnt": 1
+      "remainingSec": 973,
+      "leftCnt": 2
     }
   ]
 }

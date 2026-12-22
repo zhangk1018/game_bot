@@ -62,6 +62,8 @@ SHOP_GIFT_REQUEST_FILE = ROOT / "shop_gift.request"
 SHOP_GIFT_STATE_FILE = ROOT / "shop_gift_state.json"
 PEARL_FREE_REQUEST_FILE = ROOT / "pearl_free.request"
 PEARL_FREE_STATE_FILE = ROOT / "pearl_free_state.json"
+PEARL_HIRE_REQUEST_FILE = ROOT / "pearl_hire.request"
+PEARL_HIRE_STATE_FILE = ROOT / "pearl_hire_state.json"
 PEARL_PLACES_STATE_FILE = ROOT / "pearl_state.json"
 GUILD_STATE_FILE = ROOT / "guild_state.json"
 PEARL_DRAW_REQUEST_FILE = ROOT / "pearl_draw.request"
@@ -652,6 +654,38 @@ def pearl_free_state() -> dict:
     return {"ok": True, "free": data, "draw": draw, "places": places}
 
 
+def pearl_hire_state() -> dict:
+    """读取挂机写入的每日雇佣书领取状态"""
+    try:
+        data = json.loads(PEARL_HIRE_STATE_FILE.read_text("utf-8"))
+    except Exception:
+        data = {}
+    return {"ok": True, "hire": data}
+
+
+def pearl_hire_claim() -> dict:
+    """控制台「领取雇佣书」：写请求文件，挂机下一轮调 gs.pearl.recvDailyFree 领取"""
+    info = running_info()
+    if not info.get("running"):
+        return {"ok": False, "error": "挂机未运行，请先启动挂机"}
+    # 每日雇佣书是手动领取动作，不依赖「采集珍珠」自动模块是否开启
+    # 状态已同步今天领过就不再发请求，避免无意义的写请求
+    try:
+        cur = json.loads(PEARL_HIRE_STATE_FILE.read_text("utf-8"))
+    except Exception:
+        cur = {}
+    if cur.get("today_date") == time.strftime("%Y-%m-%d") and cur.get("claimed"):
+        return {"ok": True, "msg": "今日已领取雇佣书，明天可再领 2 个"}
+    try:
+        if PEARL_HIRE_REQUEST_FILE.exists() and time.time() - PEARL_HIRE_REQUEST_FILE.stat().st_mtime < 60:
+            return {"ok": True, "queued": True, "msg": "已提交，等待挂机执行"}
+        PEARL_HIRE_REQUEST_FILE.write_text(json.dumps({"at": int(time.time())}), "utf-8")
+    except OSError as e:
+        return {"ok": False, "error": f"写入请求失败：{e}"}
+    return {"ok": True, "queued": True,
+            "msg": "已提交，挂机将在下一轮领取每日雇佣书（2 个）"}
+
+
 def guild_state() -> dict:
     """读取挂机写入的公会地块状态（每块地的等级/鲜花/工作状态）"""
     try:
@@ -1158,6 +1192,8 @@ class Handler(BaseHTTPRequestHandler):
             self._json(shop_gift_state())
         elif path == "/api/pearl/free":
             self._json(pearl_free_state())
+        elif path == "/api/pearl/hire":
+            self._json(pearl_hire_state())
         elif path == "/api/guild/state":
             self._json(guild_state())
         elif path == "/api/feast/state":
@@ -1231,6 +1267,8 @@ class Handler(BaseHTTPRequestHandler):
             self._json(shop_gift_claim())
         elif path == "/api/pearl/free":
             self._json(pearl_free_claim())
+        elif path == "/api/pearl/hire":
+            self._json(pearl_hire_claim())
         elif path == "/api/pearl/draw":
             self._json(pearl_draw_start())
         elif path == "/api/feast/start":

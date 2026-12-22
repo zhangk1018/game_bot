@@ -185,6 +185,15 @@ _WINDOW_RE = re.compile(
     r"^\s*周([一二三四五六日天])\s*(\d{1,2}):(\d{2})\s*[–\-~至]\s*"
     r"周([一二三四五六日天])\s*(\d{1,2}):(\d{2})\s*$"
 )
+_HHMM_RE = re.compile(r"^\s*([01]?\d|2[0-3]):([0-5]\d)\s*$")
+
+
+def parse_hhmm(text: str):
+    """解析「00:00」「7:00」→ 当天分钟数，格式不合法返回 None"""
+    m = _HHMM_RE.match(text or "")
+    if not m:
+        return None
+    return int(m.group(1)) * 60 + int(m.group(2))
 
 
 def parse_window(text: str):
@@ -318,6 +327,15 @@ def validate(cfg: dict) -> tuple:
     if parse_window(race["window"]) is None:
         errors["modules.race.window"] = "格式应为：周二 09:00 – 周日 21:00"
 
+    night = clean["modules"]["night"]
+    night_start, night_end = parse_hhmm(night["start"]), parse_hhmm(night["end"])
+    if night_start is None:
+        errors["modules.night.start"] = "格式应为 HH:MM，例如 00:00"
+    if night_end is None:
+        errors["modules.night.end"] = "格式应为 HH:MM，例如 07:00"
+    if night_start is not None and night_start == night_end:
+        errors["modules.night.end"] = "结束时间不能与开始时间相同"
+
     residents = clean["modules"]["residents"]
     if residents["order_max"] <= 0:
         errors["modules.residents.order_max"] = "订单上限需大于 0"
@@ -349,6 +367,21 @@ def apply(args, cfg: dict, argv=()) -> None:
 
     if not _cli_given(argv, "--interval"):
         args.interval = float(mod("poll").get("interval") or 30)
+
+    # 夜间低写入：0:00-7:00 只收成熟鲜花，其余写操作推迟到白天
+    n = mod("night")
+    args.night = bool(n.get("enabled", True))
+    args.night_start = str(n.get("start") or "00:00")
+    args.night_end = str(n.get("end") or "07:00")
+    args.night_interval = float(n.get("interval") or 240)
+    args.night_plant = bool(n.get("plant", True))
+    args.night_orders = bool(n.get("orders", True))
+    args.night_guild = bool(n.get("guild", False))
+    args.night_rack = bool(n.get("rack", True))
+    args.night_daily = bool(n.get("daily", True))
+    args.night_biz = bool(n.get("biz", True))
+    args.night_ads = bool(n.get("ads", True))
+    args.night_game = bool(n.get("game", False))
 
     # 基础
     g = mod("garden")

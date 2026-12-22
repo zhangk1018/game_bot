@@ -1,20 +1,8 @@
 {
-  "updated_at": "2026-12-19 19:53:23",
-  "quota": 2,
-  "status": 2,
-  "note": "",
-  "mine": [
-    {
-      "gridId": 11,
-      "type": 3023,
-      "typeName": "珍珠",
-      "label": "雇佣6个玩家采集珍珠",
-      "score": 24,
-      "finish": 4,
-      "target": 6,
-      "expireAt": 1797688329889,
-      "isUpgrade": 1
-    }
-  ],
+  "updated_at": "2026-12-21 20:57:29",
+  "quota": 0,
+  "status": 0,
+  "note": "当前不在执行时段",
+  "mine": [],
   "noQualUntil": 0
 }
