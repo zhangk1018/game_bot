@@ -13,7 +13,7 @@
     "garden": {
       "enabled": true,
       "mode": "stock",
-      "plant_under": 3700,
+      "plant_under": 3900,
       "layout": [
         {
           "quality": "普品",
@@ -21,8 +21,8 @@
           "plots": 32
         },
         {
-          "quality": "仙品",
-          "name": "花阶聆音",
+          "quality": "华品",
+          "name": "琵琶弦韵",
           "plots": 32
         },
         {
@@ -41,24 +41,24 @@
           "plots": 0
         },
         {
-          "quality": "普品",
+          "quality": "",
           "name": "",
           "plots": 0
         },
         {
-          "quality": "珍品",
+          "quality": "",
           "name": "",
           "plots": 0
         },
         {
-          "quality": "珍品",
+          "quality": "",
           "name": "",
           "plots": 0
         }
       ],
-      "default_mode": "empty",
-      "default_quality": "凡品",
-      "default_name": "蒲公英",
+      "default_mode": "flower",
+      "default_quality": "华品",
+      "default_name": "琵琶弦韵",
       "water": true,
       "free_speedup": true
     },
@@ -74,17 +74,17 @@
       "num_min": 1
     },
     "residents": {
-      "enabled": true,
+      "enabled": false,
       "order_max": 340,
       "types": [
+        "team",
         "satin",
-        "decorate",
-        "team"
+        "decorate"
       ]
     },
     "racks": {
       "enabled": true,
-      "rack_num": 12,
+      "rack_num": 13,
       "ad_on_mode": "low"
     },
     "pearls": {
@@ -99,14 +99,11 @@
     },
     "race": {
       "enabled": false,
+      "auto_take": false,
       "score_min": 21,
       "window": "周二 09:00 – 周日 21:00",
       "types": [
-        3036,
-        3016,
-        3006,
-        3023,
-        3030
+        3036
       ]
     },
     "feast": {
@@ -133,7 +130,7 @@
     },
     "poll": {
       "enabled": true,
-      "interval": 30
+      "interval": 60
     },
     "night": {
       "enabled": true,

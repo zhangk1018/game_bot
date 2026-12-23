@@ -915,7 +915,7 @@ function cardHtml(m){
                  esc(shareStatusText()) + '</div>')
            : m.id === 'orders' ? paramsHtml(m,
                '<div class="lastline" id="customerDone">' + esc(customerDoneText()) + '</div>')
-           : m.id === 'race' ? raceHtml() + paramsHtml(m)
+           : m.id === 'race' ? raceAutoTakeHtml() + raceHtml() + paramsHtml(m)
            : m.id === 'garden' ? gardenUsageHtml() + paramsHtml(m,
                '<div class="card-action">' +
                  '<button class="btn mini primary" id="ripenAllBtn" data-role="garden-ripen" data-mode="all" title="看广告全部加速（每天 6 次），不消耗加速卡">全部加速卡</button>' +
@@ -1150,6 +1150,19 @@ function raceClaimBodyHtml(){
 
 function raceHtml(){
   return '<div class="lastline" id="raceClaim">' + raceClaimBodyHtml() + '</div>';
+}
+
+/* 公会竞赛卡片上的独立开关：只控制是否自动接取新任务，放在卡片正文第一位 */
+function raceAutoTakeHtml(){
+  var m = moduleById('race');
+  var p = findParam(m, 'auto_take') || {key: 'auto_take', default: true};
+  var on = valOf(m, p);
+  return '<div class="field" style="margin-top:10px;flex-direction:row;align-items:center;justify-content:space-between">' +
+    '<label style="color:var(--text-dim);font-size:12px" title="关闭后仍会继续完成并提交已认领的任务，只是不认领新任务">自动接取竞赛任务</label>' +
+    '<label class="switch" style="margin:0">' +
+      '<input type="checkbox"' + (on ? ' checked' : '') +
+      ' data-id="race" data-key="auto_take" data-type="switch"><span class="slider"></span>' +
+    '</label></div>';
 }
 
 function updateRaceDom(){
@@ -1987,7 +2000,7 @@ function paramsHtml(m, extra){
     if (p.type === 'flower_name' && p.depends_on) merged[p.depends_on] = true;
   });
   m.params.forEach(function(p){
-    if (merged[p.key]) return;
+    if (p.hidden || merged[p.key]) return;
     if (p.group && p.group !== lastGroup){
       body += '<div class="field full group-title"' + visibleAttr(p) + '><label>' + p.group + '</label></div>';
       lastGroup = p.group;

@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-22 11:13:28",
+  "updated_at": "2026-12-24 07:16:24",
   "perPlotHarvestRule": {
     "11-15": 12,
     "16": 16,
@@ -7,7 +7,7 @@
     "20+": 25
   },
   "planMode": "stock",
-  "planStock": 3700,
+  "planStock": 3900,
   "counts": {
     "凡品": {
       "owned": 44,
@@ -15,19 +15,19 @@
     },
     "普品": {
       "owned": 20,
-      "total": 176
+      "total": 177
     },
     "珍品": {
       "owned": 33,
-      "total": 230
+      "total": 232
     },
     "华品": {
       "owned": 4,
-      "total": 123
+      "total": 124
     },
     "仙品": {
       "owned": 2,
-      "total": 53
+      "total": 54
     }
   },
   "owned": {
@@ -39,7 +39,7 @@
         "growSec": 37,
         "growTime": "00:37",
         "perPlotHarvest": 20,
-        "stock": 7462,
+        "stock": 7367,
         "addPlots": 0
       },
       {
@@ -49,7 +49,7 @@
         "growSec": 73,
         "growTime": "01:13",
         "perPlotHarvest": 20,
-        "stock": 6933,
+        "stock": 16564,
         "addPlots": 0
       },
       {
@@ -59,7 +59,7 @@
         "growSec": 110,
         "growTime": "01:50",
         "perPlotHarvest": 20,
-        "stock": 6968,
+        "stock": 8034,
         "addPlots": 0
       },
       {
@@ -69,7 +69,7 @@
         "growSec": 147,
         "growTime": "02:27",
         "perPlotHarvest": 12,
-        "stock": 7228,
+        "stock": 7098,
         "addPlots": 0
       },
       {
@@ -79,7 +79,7 @@
         "growSec": 180,
         "growTime": "03:00",
         "perPlotHarvest": 16,
-        "stock": 7150,
+        "stock": 7537,
         "addPlots": 0
       },
       {
@@ -89,7 +89,7 @@
         "growSec": 220,
         "growTime": "03:40",
         "perPlotHarvest": 12,
-        "stock": 5639,
+        "stock": 6332,
         "addPlots": 0
       },
       {
@@ -99,7 +99,7 @@
         "growSec": 260,
         "growTime": "04:20",
         "perPlotHarvest": 16,
-        "stock": 4324,
+        "stock": 5167,
         "addPlots": 0
       },
       {
@@ -109,7 +109,7 @@
         "growSec": 300,
         "growTime": "05:00",
         "perPlotHarvest": 12,
-        "stock": 4301,
+        "stock": 4230,
         "addPlots": 0
       },
       {
@@ -119,7 +119,7 @@
         "growSec": 333,
         "growTime": "05:33",
         "perPlotHarvest": 16,
-        "stock": 3718,
+        "stock": 3956,
         "addPlots": 0
       },
       {
@@ -129,7 +129,7 @@
         "growSec": 367,
         "growTime": "06:07",
         "perPlotHarvest": 12,
-        "stock": 3731,
+        "stock": 4490,
         "addPlots": 0
       },
       {
@@ -139,7 +139,7 @@
         "growSec": 400,
         "growTime": "06:40",
         "perPlotHarvest": 12,
-        "stock": 3774,
+        "stock": 3935,
         "addPlots": 0
       },
       {
@@ -159,7 +159,7 @@
         "growSec": 480,
         "growTime": "08:00",
         "perPlotHarvest": 12,
-        "stock": 3717,
+        "stock": 3930,
         "addPlots": 0
       },
       {
@@ -169,7 +169,7 @@
         "growSec": 520,
         "growTime": "08:40",
         "perPlotHarvest": 16,
-        "stock": 3986,
+        "stock": 3949,
         "addPlots": 0
       },
       {
@@ -179,7 +179,7 @@
         "growSec": 560,
         "growTime": "09:20",
         "perPlotHarvest": 12,
-        "stock": 4818,
+        "stock": 4734,
         "addPlots": 0
       },
       {
@@ -189,7 +189,7 @@
         "growSec": 600,
         "growTime": "10:00",
         "perPlotHarvest": 12,
-        "stock": 3951,
+        "stock": 3920,
         "addPlots": 0
       },
       {
@@ -199,7 +199,7 @@
         "growSec": 640,
         "growTime": "10:40",
         "perPlotHarvest": 16,
-        "stock": 8708,
+        "stock": 8518,
         "addPlots": 0
       },
       {
@@ -209,7 +209,7 @@
         "growSec": 680,
         "growTime": "11:20",
         "perPlotHarvest": 12,
-        "stock": 3713,
+        "stock": 3943,
         "addPlots": 0
       },
       {
@@ -219,7 +219,7 @@
         "growSec": 720,
         "growTime": "12:00",
         "perPlotHarvest": 16,
-        "stock": 3700,
+        "stock": 3936,
         "addPlots": 0
       },
       {
@@ -229,7 +229,7 @@
         "growSec": 760,
         "growTime": "12:40",
         "perPlotHarvest": 12,
-        "stock": 3708,
+        "stock": 3943,
         "addPlots": 0
       },
       {
@@ -239,7 +239,7 @@
         "growSec": 800,
         "growTime": "13:20",
         "perPlotHarvest": 12,
-        "stock": 3735,
+        "stock": 3924,
         "addPlots": 0
       },
       {
@@ -249,7 +249,7 @@
         "growSec": 840,
         "growTime": "14:00",
         "perPlotHarvest": 16,
-        "stock": 3728,
+        "stock": 3945,
         "addPlots": 0
       },
       {
@@ -259,7 +259,7 @@
         "growSec": 880,
         "growTime": "14:40",
         "perPlotHarvest": 12,
-        "stock": 3708,
+        "stock": 3922,
         "addPlots": 0
       },
       {
@@ -269,7 +269,7 @@
         "growSec": 920,
         "growTime": "15:20",
         "perPlotHarvest": 12,
-        "stock": 3723,
+        "stock": 3942,
         "addPlots": 0
       },
       {
@@ -279,17 +279,17 @@
         "growSec": 960,
         "growTime": "16:00",
         "perPlotHarvest": 12,
-        "stock": 3714,
+        "stock": 3911,
         "addPlots": 0
       },
       {
         "iid": 23026,
         "name": "红马蹄莲",
-        "lv": 15,
+        "lv": 16,
         "growSec": 1000,
         "growTime": "16:40",
-        "perPlotHarvest": 12,
-        "stock": 3701,
+        "perPlotHarvest": 16,
+        "stock": 3937,
         "addPlots": 0
       },
       {
@@ -299,7 +299,7 @@
         "growSec": 1040,
         "growTime": "17:20",
         "perPlotHarvest": 16,
-        "stock": 3713,
+        "stock": 3921,
         "addPlots": 0
       },
       {
@@ -309,18 +309,18 @@
         "growSec": 1080,
         "growTime": "18:00",
         "perPlotHarvest": 16,
-        "stock": 3723,
+        "stock": 3940,
         "addPlots": 0
       },
       {
         "iid": 23029,
         "name": "蒲公英",
-        "lv": 15,
+        "lv": 16,
         "growSec": 1120,
         "growTime": "18:40",
-        "perPlotHarvest": 12,
-        "stock": 3392,
-        "addPlots": 28
+        "perPlotHarvest": 16,
+        "stock": 3928,
+        "addPlots": 0
       },
       {
         "iid": 23030,
@@ -329,8 +329,8 @@
         "growSec": 1160,
         "growTime": "19:20",
         "perPlotHarvest": 12,
-        "stock": 3656,
-        "addPlots": 4
+        "stock": 3940,
+        "addPlots": 0
       },
       {
         "iid": 23031,
@@ -339,8 +339,8 @@
         "growSec": 1200,
         "growTime": "20:00",
         "perPlotHarvest": 12,
-        "stock": 3648,
-        "addPlots": 8
+        "stock": 3943,
+        "addPlots": 0
       },
       {
         "iid": 23032,
@@ -349,8 +349,8 @@
         "growSec": 1240,
         "growTime": "20:40",
         "perPlotHarvest": 12,
-        "stock": 3641,
-        "addPlots": 8
+        "stock": 3939,
+        "addPlots": 0
       },
       {
         "iid": 23033,
@@ -359,18 +359,18 @@
         "growSec": 1280,
         "growTime": "21:20",
         "perPlotHarvest": 12,
-        "stock": 3611,
-        "addPlots": 8
+        "stock": 3909,
+        "addPlots": 0
       },
       {
         "iid": 23034,
         "name": "茉莉花",
-        "lv": 14,
+        "lv": 15,
         "growSec": 1320,
         "growTime": "22:00",
         "perPlotHarvest": 12,
-        "stock": 3565,
-        "addPlots": 12
+        "stock": 3900,
+        "addPlots": 0
       },
       {
         "iid": 23035,
@@ -379,8 +379,8 @@
         "growSec": 1360,
         "growTime": "22:40",
         "perPlotHarvest": 12,
-        "stock": 3624,
-        "addPlots": 8
+        "stock": 3903,
+        "addPlots": 0
       },
       {
         "iid": 23036,
@@ -389,8 +389,8 @@
         "growSec": 1400,
         "growTime": "23:20",
         "perPlotHarvest": 12,
-        "stock": 3680,
-        "addPlots": 4
+        "stock": 3844,
+        "addPlots": 8
       },
       {
         "iid": 23037,
@@ -399,8 +399,8 @@
         "growSec": 1440,
         "growTime": "24:00",
         "perPlotHarvest": 12,
-        "stock": 3591,
-        "addPlots": 12
+        "stock": 3648,
+        "addPlots": 24
       },
       {
         "iid": 23038,
@@ -409,8 +409,8 @@
         "growSec": 1480,
         "growTime": "24:40",
         "perPlotHarvest": 12,
-        "stock": 3658,
-        "addPlots": 4
+        "stock": 3663,
+        "addPlots": 20
       },
       {
         "iid": 23039,
@@ -419,18 +419,18 @@
         "growSec": 1520,
         "growTime": "25:20",
         "perPlotHarvest": 12,
-        "stock": 3645,
-        "addPlots": 8
+        "stock": 3683,
+        "addPlots": 20
       },
       {
         "iid": 23040,
         "name": "浅橘如意菊",
-        "lv": 13,
+        "lv": 14,
         "growSec": 1560,
         "growTime": "26:00",
         "perPlotHarvest": 12,
-        "stock": 3669,
-        "addPlots": 4
+        "stock": 3688,
+        "addPlots": 20
       },
       {
         "iid": 23041,
@@ -439,8 +439,8 @@
         "growSec": 1600,
         "growTime": "26:40",
         "perPlotHarvest": 12,
-        "stock": 3663,
-        "addPlots": 4
+        "stock": 3662,
+        "addPlots": 20
       },
       {
         "iid": 23042,
@@ -449,8 +449,8 @@
         "growSec": 1640,
         "growTime": "27:20",
         "perPlotHarvest": 12,
-        "stock": 3648,
-        "addPlots": 8
+        "stock": 3687,
+        "addPlots": 20
       },
       {
         "iid": 23043,
@@ -459,8 +459,8 @@
         "growSec": 1680,
         "growTime": "28:00",
         "perPlotHarvest": 12,
-        "stock": 3583,
-        "addPlots": 12
+        "stock": 3670,
+        "addPlots": 20
       },
       {
         "iid": 23044,
@@ -469,8 +469,8 @@
         "growSec": 1720,
         "growTime": "28:40",
         "perPlotHarvest": 12,
-        "stock": 3652,
-        "addPlots": 4
+        "stock": 3672,
+        "addPlots": 20
       }
     ],
     "普品": [
@@ -481,7 +481,7 @@
         "growSec": 600,
         "growTime": "10:00",
         "perPlotHarvest": 12,
-        "stock": 3737,
+        "stock": 3947,
         "addPlots": 0
       },
       {
@@ -491,7 +491,7 @@
         "growSec": 800,
         "growTime": "13:20",
         "perPlotHarvest": 12,
-        "stock": 3747,
+        "stock": 3906,
         "addPlots": 0
       },
       {
@@ -501,8 +501,8 @@
         "growSec": 920,
         "growTime": "15:20",
         "perPlotHarvest": 12,
-        "stock": 3740,
-        "addPlots": 0
+        "stock": 3899,
+        "addPlots": 4
       },
       {
         "iid": 23070,
@@ -511,7 +511,7 @@
         "growSec": 920,
         "growTime": "15:20",
         "perPlotHarvest": 12,
-        "stock": 3721,
+        "stock": 3927,
         "addPlots": 0
       },
       {
@@ -521,7 +521,7 @@
         "growSec": 1080,
         "growTime": "18:00",
         "perPlotHarvest": 12,
-        "stock": 3723,
+        "stock": 3921,
         "addPlots": 0
       },
       {
@@ -531,8 +531,8 @@
         "growSec": 1160,
         "growTime": "19:20",
         "perPlotHarvest": 12,
-        "stock": 3667,
-        "addPlots": 4
+        "stock": 3907,
+        "addPlots": 0
       },
       {
         "iid": 23074,
@@ -541,8 +541,8 @@
         "growSec": 1120,
         "growTime": "18:40",
         "perPlotHarvest": 12,
-        "stock": 3665,
-        "addPlots": 4
+        "stock": 3942,
+        "addPlots": 0
       },
       {
         "iid": 23075,
@@ -551,7 +551,7 @@
         "growSec": 1200,
         "growTime": "20:00",
         "perPlotHarvest": 12,
-        "stock": 3907,
+        "stock": 3921,
         "addPlots": 0
       },
       {
@@ -561,8 +561,8 @@
         "growSec": 1240,
         "growTime": "20:40",
         "perPlotHarvest": 12,
-        "stock": 3669,
-        "addPlots": 4
+        "stock": 3915,
+        "addPlots": 0
       },
       {
         "iid": 23077,
@@ -571,8 +571,8 @@
         "growSec": 1280,
         "growTime": "21:20",
         "perPlotHarvest": 12,
-        "stock": 3637,
-        "addPlots": 8
+        "stock": 3917,
+        "addPlots": 0
       },
       {
         "iid": 23122,
@@ -581,7 +581,7 @@
         "growSec": 1200,
         "growTime": "20:00",
         "perPlotHarvest": 12,
-        "stock": 4215,
+        "stock": 4174,
         "addPlots": 0
       },
       {
@@ -591,7 +591,7 @@
         "growSec": 1400,
         "growTime": "23:20",
         "perPlotHarvest": 12,
-        "stock": 4206,
+        "stock": 4157,
         "addPlots": 0
       },
       {
@@ -601,8 +601,8 @@
         "growSec": 1600,
         "growTime": "26:40",
         "perPlotHarvest": 12,
-        "stock": 3681,
-        "addPlots": 4
+        "stock": 3696,
+        "addPlots": 20
       },
       {
         "iid": 23144,
@@ -611,8 +611,8 @@
         "growSec": 1400,
         "growTime": "23:20",
         "perPlotHarvest": 16,
-        "stock": 3658,
-        "addPlots": 4
+        "stock": 4251,
+        "addPlots": 0
       },
       {
         "iid": 23232,
@@ -621,8 +621,8 @@
         "growSec": 1800,
         "growTime": "30:00",
         "perPlotHarvest": 12,
-        "stock": 3684,
-        "addPlots": 4
+        "stock": 3702,
+        "addPlots": 20
       },
       {
         "iid": 23238,
@@ -631,7 +631,7 @@
         "growSec": 800,
         "growTime": "13:20",
         "perPlotHarvest": 12,
-        "stock": 3719,
+        "stock": 3927,
         "addPlots": 0
       },
       {
@@ -641,8 +641,8 @@
         "growSec": 1400,
         "growTime": "23:20",
         "perPlotHarvest": 12,
-        "stock": 3673,
-        "addPlots": 4
+        "stock": 3815,
+        "addPlots": 8
       },
       {
         "iid": 23240,
@@ -651,7 +651,7 @@
         "growSec": 1600,
         "growTime": "26:40",
         "perPlotHarvest": 12,
-        "stock": 4044,
+        "stock": 4033,
         "addPlots": 0
       },
       {
@@ -661,8 +661,8 @@
         "growSec": 1400,
         "growTime": "23:20",
         "perPlotHarvest": 12,
-        "stock": 3654,
-        "addPlots": 4
+        "stock": 3793,
+        "addPlots": 12
       },
       {
         "iid": 23736,
@@ -671,7 +671,7 @@
         "growSec": 1225,
         "growTime": "20:25",
         "perPlotHarvest": 20,
-        "stock": 50760,
+        "stock": 57378,
         "addPlots": 0
       }
     ],
@@ -683,7 +683,7 @@
         "growSec": 1000,
         "growTime": "16:40",
         "perPlotHarvest": 12,
-        "stock": 3705,
+        "stock": 3944,
         "addPlots": 0
       },
       {
@@ -693,7 +693,7 @@
         "growSec": 2000,
         "growTime": "33:20",
         "perPlotHarvest": 12,
-        "stock": 3778,
+        "stock": 4127,
         "addPlots": 0
       },
       {
@@ -703,7 +703,7 @@
         "growSec": 2200,
         "growTime": "36:40",
         "perPlotHarvest": 12,
-        "stock": 3750,
+        "stock": 4583,
         "addPlots": 0
       },
       {
@@ -713,8 +713,8 @@
         "growSec": 2000,
         "growTime": "33:20",
         "perPlotHarvest": 12,
-        "stock": 3670,
-        "addPlots": 4
+        "stock": 4209,
+        "addPlots": 0
       },
       {
         "iid": 23102,
@@ -723,7 +723,7 @@
         "growSec": 2000,
         "growTime": "33:20",
         "perPlotHarvest": 12,
-        "stock": 3957,
+        "stock": 4214,
         "addPlots": 0
       },
       {
@@ -733,7 +733,7 @@
         "growSec": 1750,
         "growTime": "29:10",
         "perPlotHarvest": 25,
-        "stock": 3765,
+        "stock": 4157,
         "addPlots": 0
       },
       {
@@ -743,8 +743,8 @@
         "growSec": 1925,
         "growTime": "32:05",
         "perPlotHarvest": 25,
-        "stock": 3923,
-        "addPlots": 0
+        "stock": 3836,
+        "addPlots": 4
       },
       {
         "iid": 23106,
@@ -753,7 +753,7 @@
         "growSec": 1800,
         "growTime": "30:00",
         "perPlotHarvest": 12,
-        "stock": 3938,
+        "stock": 3906,
         "addPlots": 0
       },
       {
@@ -763,8 +763,8 @@
         "growSec": 1800,
         "growTime": "30:00",
         "perPlotHarvest": 12,
-        "stock": 3903,
-        "addPlots": 0
+        "stock": 3868,
+        "addPlots": 4
       },
       {
         "iid": 23115,
@@ -773,17 +773,17 @@
         "growSec": 1800,
         "growTime": "30:00",
         "perPlotHarvest": 12,
-        "stock": 3916,
-        "addPlots": 0
+        "stock": 3869,
+        "addPlots": 4
       },
       {
         "iid": 23116,
         "name": "藤黄露薇花",
-        "lv": 14,
+        "lv": 15,
         "growSec": 1800,
         "growTime": "30:00",
         "perPlotHarvest": 12,
-        "stock": 3802,
+        "stock": 3919,
         "addPlots": 0
       },
       {
@@ -793,8 +793,8 @@
         "growSec": 1800,
         "growTime": "30:00",
         "perPlotHarvest": 16,
-        "stock": 3927,
-        "addPlots": 0
+        "stock": 3888,
+        "addPlots": 4
       },
       {
         "iid": 23121,
@@ -803,7 +803,7 @@
         "growSec": 1800,
         "growTime": "30:00",
         "perPlotHarvest": 12,
-        "stock": 3917,
+        "stock": 4059,
         "addPlots": 0
       },
       {
@@ -813,7 +813,7 @@
         "growSec": 1800,
         "growTime": "30:00",
         "perPlotHarvest": 12,
-        "stock": 3951,
+        "stock": 3924,
         "addPlots": 0
       },
       {
@@ -823,18 +823,18 @@
         "growSec": 1800,
         "growTime": "30:00",
         "perPlotHarvest": 12,
-        "stock": 3668,
-        "addPlots": 4
+        "stock": 4017,
+        "addPlots": 0
       },
       {
         "iid": 23125,
         "name": "幽蓝绿绒蒿",
-        "lv": 13,
+        "lv": 14,
         "growSec": 1800,
         "growTime": "30:00",
         "perPlotHarvest": 12,
-        "stock": 3672,
-        "addPlots": 4
+        "stock": 4031,
+        "addPlots": 0
       },
       {
         "iid": 23126,
@@ -843,8 +843,8 @@
         "growSec": 1925,
         "growTime": "32:05",
         "perPlotHarvest": 25,
-        "stock": 3645,
-        "addPlots": 4
+        "stock": 4917,
+        "addPlots": 0
       },
       {
         "iid": 23127,
@@ -853,7 +853,7 @@
         "growSec": 1800,
         "growTime": "30:00",
         "perPlotHarvest": 12,
-        "stock": 5365,
+        "stock": 5271,
         "addPlots": 0
       },
       {
@@ -863,8 +863,8 @@
         "growSec": 2000,
         "growTime": "33:20",
         "perPlotHarvest": 12,
-        "stock": 3929,
-        "addPlots": 0
+        "stock": 3884,
+        "addPlots": 4
       },
       {
         "iid": 23134,
@@ -873,18 +873,18 @@
         "growSec": 2000,
         "growTime": "33:20",
         "perPlotHarvest": 12,
-        "stock": 3734,
+        "stock": 4074,
         "addPlots": 0
       },
       {
         "iid": 23137,
         "name": "粉紫华珊",
-        "lv": 16,
+        "lv": 17,
         "growSec": 2000,
         "growTime": "33:20",
-        "perPlotHarvest": 16,
-        "stock": 3678,
-        "addPlots": 4
+        "perPlotHarvest": 20,
+        "stock": 4176,
+        "addPlots": 0
       },
       {
         "iid": 23138,
@@ -893,7 +893,7 @@
         "growSec": 2000,
         "growTime": "33:20",
         "perPlotHarvest": 12,
-        "stock": 3775,
+        "stock": 4102,
         "addPlots": 0
       },
       {
@@ -903,7 +903,7 @@
         "growSec": 2000,
         "growTime": "33:20",
         "perPlotHarvest": 12,
-        "stock": 3784,
+        "stock": 4125,
         "addPlots": 0
       },
       {
@@ -913,8 +913,8 @@
         "growSec": 2000,
         "growTime": "33:20",
         "perPlotHarvest": 12,
-        "stock": 3683,
-        "addPlots": 4
+        "stock": 4002,
+        "addPlots": 0
       },
       {
         "iid": 23203,
@@ -923,8 +923,8 @@
         "growSec": 2000,
         "growTime": "33:20",
         "perPlotHarvest": 12,
-        "stock": 3683,
-        "addPlots": 4
+        "stock": 4021,
+        "addPlots": 0
       },
       {
         "iid": 23214,
@@ -933,7 +933,7 @@
         "growSec": 2200,
         "growTime": "36:40",
         "perPlotHarvest": 12,
-        "stock": 3803,
+        "stock": 4715,
         "addPlots": 0
       },
       {
@@ -943,8 +943,8 @@
         "growSec": 2000,
         "growTime": "33:20",
         "perPlotHarvest": 12,
-        "stock": 3687,
-        "addPlots": 4
+        "stock": 4038,
+        "addPlots": 0
       },
       {
         "iid": 23282,
@@ -953,7 +953,7 @@
         "growSec": 2000,
         "growTime": "33:20",
         "perPlotHarvest": 12,
-        "stock": 3779,
+        "stock": 4111,
         "addPlots": 0
       },
       {
@@ -963,7 +963,7 @@
         "growSec": 2000,
         "growTime": "33:20",
         "perPlotHarvest": 16,
-        "stock": 4037,
+        "stock": 4001,
         "addPlots": 0
       },
       {
@@ -973,8 +973,8 @@
         "growSec": 1750,
         "growTime": "29:10",
         "perPlotHarvest": 25,
-        "stock": 3853,
-        "addPlots": 0
+        "stock": 3822,
+        "addPlots": 4
       },
       {
         "iid": 23630,
@@ -983,7 +983,7 @@
         "growSec": 1750,
         "growTime": "29:10",
         "perPlotHarvest": 25,
-        "stock": 7445,
+        "stock": 7346,
         "addPlots": 0
       },
       {
@@ -993,7 +993,7 @@
         "growSec": 1750,
         "growTime": "29:10",
         "perPlotHarvest": 25,
-        "stock": 10595,
+        "stock": 10538,
         "addPlots": 0
       },
       {
@@ -1003,7 +1003,7 @@
         "growSec": 2000,
         "growTime": "33:20",
         "perPlotHarvest": 12,
-        "stock": 3776,
+        "stock": 4110,
         "addPlots": 0
       }
     ],
@@ -1015,7 +1015,7 @@
         "growSec": 2200,
         "growTime": "36:40",
         "perPlotHarvest": 12,
-        "stock": 4677,
+        "stock": 4526,
         "addPlots": 0
       },
       {
@@ -1025,7 +1025,7 @@
         "growSec": 2200,
         "growTime": "36:40",
         "perPlotHarvest": 12,
-        "stock": 6127,
+        "stock": 5970,
         "addPlots": 0
       },
       {
@@ -1035,7 +1035,7 @@
         "growSec": 1925,
         "growTime": "32:05",
         "perPlotHarvest": 25,
-        "stock": 55950,
+        "stock": 61691,
         "addPlots": 0
       },
       {
@@ -1045,7 +1045,7 @@
         "growSec": 2200,
         "growTime": "36:40",
         "perPlotHarvest": 12,
-        "stock": 4397,
+        "stock": 4875,
         "addPlots": 0
       }
     ],
@@ -1057,7 +1057,7 @@
         "growSec": 2100,
         "growTime": "35:00",
         "perPlotHarvest": 25,
-        "stock": 41580,
+        "stock": 42037,
         "addPlots": 0
       },
       {
@@ -1067,7 +1067,7 @@
         "growSec": 2100,
         "growTime": "35:00",
         "perPlotHarvest": 25,
-        "stock": 63350,
+        "stock": 62991,
         "addPlots": 0
       }
     ]

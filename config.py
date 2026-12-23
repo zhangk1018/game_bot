@@ -499,6 +499,8 @@ def apply(args, cfg: dict, argv=()) -> None:
     race = mod("race")
     if not _cli_given(argv, "--race", "--no-race"):
         args.race = bool(race.get("enabled", True))
+    if not _cli_given(argv, "--race-auto-take", "--no-race-auto-take"):
+        args.race_auto_take = bool(race.get("auto_take", True))
     if not _cli_given(argv, "--race-score"):
         args.race_score = int(race.get("score_min") or 20)
     if not _cli_given(argv, "--race-types"):

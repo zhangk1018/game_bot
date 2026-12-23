@@ -402,6 +402,8 @@ def main() -> int:
     ap.add_argument("--guild-interval", type=int, default=120, help="公会收获间隔分钟，默认 120")
     add_bool_flag(ap, "race", True,
                   "公会竞赛：按执行时段自动认领高分、无人认领/升级且鲜花已拥有的任务")
+    add_bool_flag(ap, "race_auto_take", True,
+                  "公会竞赛：自动接取竞赛任务；关闭后照常完成/提交已接任务，但不认领新任务")
     ap.add_argument("--race-score", type=int, default=fml_race.SCORE_MIN,
                     help=f"公会竞赛只认领分值大于该值的任务，默认 {fml_race.SCORE_MIN}")
     ap.add_argument("--race-types", default="3036,3016,3006,3023,3035,3030,3034",

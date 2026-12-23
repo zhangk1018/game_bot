@@ -1,8 +1,8 @@
 {
-  "updated_at": "2026-12-21 20:57:29",
-  "quota": 0,
-  "status": 0,
-  "note": "当前不在执行时段",
+  "updated_at": "2026-12-23 22:00:17",
+  "quota": 18,
+  "status": 2,
+  "note": "本赛期没有参赛资格，已关闭公会竞赛开关",
   "mine": [],
   "noQualUntil": 0
 }

@@ -26,6 +26,10 @@
 同一时间只保留一个自己认领的任务：已有认领中的任务时暂停认领，等它完成/消失后
 再继续竞争新任务。开出前 2 秒内主循环只跑竞赛和收花，避免长任务把开窗拖过去。
 
+「自动接取竞赛任务」开关（race.auto_take）关闭时，模块仍会读取任务列表、提交
+已完成任务、推进升级/花艺制作类任务，但不会发认领请求（takeTask），也不进入
+开窗前的快档轮询，方便只想做手上任务、不想抢新任务的场景。
+
 认领、提交、鲜花升级、花艺制作全部通过游戏自带控制器接口完成（getTaskList /
 takeTask / finishTask / cultivateMgr.upgrade / flowerArtCtrl.makeFlowerArt），
 不点格子、不打开面板、也不切换场景，因此停在好友/活动等子场景时同样可以抢任务。
@@ -172,6 +176,8 @@ _TAKE_FAIL_TTL = 300.0
 # 服务端提示「当前公会没有参赛资格」时，本赛期不再重试，直接等下一个赛期
 _NO_QUAL_TEXT = "没有参赛资格"
 _no_qual_until = 0.0
+# 「自动接取任务」关闭的提示只打一次，避免每轮刷屏
+_auto_take_off_logged = False
 
 
 def _take_cooling(task: dict) -> bool:
@@ -916,8 +922,13 @@ def do_race(page, args) -> int:
     global _next_at, _race_wake_at, _wake_target_ms, _wake_log_at, _paused_ms_id, _plant_demand
     global _last_list_sig
     global _last_summary_at
+    global _auto_take_off_logged
     # 命令行 --race-score N 就是严格执行的阈值：只接 > N 分的任务，不再回落默认值
     min_score = int(getattr(args, "race_score", SCORE_MIN))
+    # 自动接取任务开关：关闭后只完成/提交已认领的任务，不认领新任务
+    auto_take = bool(getattr(args, "race_auto_take", True))
+    if auto_take:
+        _auto_take_off_logged = False
     # 执行时段可被页面配置覆盖
     set_window(getattr(args, "race_window", "") or DEFAULT_WINDOW_TEXT)
     # 页面勾选的类型 → 可认领集合；未勾选的类型即使系统里有也不接
@@ -1014,9 +1025,10 @@ def do_race(page, args) -> int:
 
     tasks = data.get("tasks") or []
     core.note_rqst(True)        # 任务列表成功拿到回包，说明请求层正常，清掉无回包计数
-    # 列表有变化（别人认领/放弃、自己提交后消失）时切 5 秒快档，及时抢退回的任务
+    # 列表有变化（别人认领/放弃、自己提交后消失）时切 5 秒快档，及时抢退回的任务；
+    # 自动接任务关闭时不抢新任务，不需要快档轮询
     sig = _list_sig(tasks)
-    if _last_list_sig is not None and sig != _last_list_sig:
+    if auto_take and _last_list_sig is not None and sig != _last_list_sig:
         _start_fast("任务列表有变化")
     _last_list_sig = sig
     now_ms = data.get("now") or int(time.time() * 1000)
@@ -1055,7 +1067,7 @@ def do_race(page, args) -> int:
             core.log(f"  [公会竞赛] 已提交任务 {_task_label(t)}")
         else:
             core.log(f"  [公会竞赛] 提交 {_task_label(t)} 失败：{r.get('err') or '未知错误'}")
-    if submitted:
+    if submitted and auto_take:
         _start_fast(f"已提交 {submitted} 个任务")
 
     if args.dry_run:
@@ -1072,7 +1084,8 @@ def do_race(page, args) -> int:
             if not why:
                 picks.append(t)
         core.log(f"  [公会竞赛] 任务 {len(tasks)} 个（已开出 {len(ready)}），"
-                 f"满足条件 {len(picks)}，本周剩余 {st.get('quota')}")
+                 f"满足条件 {len(picks)}，本周剩余 {st.get('quota')}"
+                 + ("；自动接取任务已关闭，不认领" if not auto_take else ""))
         _next_at = 0.0
         return 0
 
@@ -1122,8 +1135,22 @@ def do_race(page, args) -> int:
         return upgraded + made
 
     if _paused_ms_id:
-        core.log("  [公会竞赛] 认领中的任务已完成或消失，恢复竞争新任务")
+        if auto_take:
+            core.log("  [公会竞赛] 认领中的任务已完成或消失，恢复竞争新任务")
         _paused_ms_id = 0
+
+    # 自动接取任务关闭：手上没有进行中的任务时，只保持低频刷新，等用户手动接的任务
+    # 或服务端下发的任务出现，方便继续完成/提交，但绝不发认领请求
+    if not auto_take:
+        if not _auto_take_off_logged:
+            _auto_take_off_logged = True
+            core.log("  [公会竞赛] 自动接取任务已关闭：只完成/提交已认领的任务，不认领新任务")
+        _plant_demand = {}
+        _race_wake_at = now + RACE_INTERVAL
+        _next_at = _race_wake_at
+        _write_state(mine=[], quota=st.get("quota"), status=st.get("status"),
+                     note="自动接取任务已关闭，不认领新任务")
+        return submitted
 
     ready = [t for t in tasks if (t.get("appearTime") or 0) <= now_ms]
     pending = len(tasks) - len(ready)

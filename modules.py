@@ -237,6 +237,8 @@ MODULES = [
         "group": "guild",
         "priority": 10,
         "params": [
+            {"key": "auto_take", "label": "自动接取竞赛任务", "type": "switch", "default": True,
+             "hidden": True},
             {"key": "score_min", "label": "分数阈值（>）", "type": "number",
              "min": 0, "max": 999, "default": 21},
             {"key": "window", "label": "执行时段", "type": "text",
