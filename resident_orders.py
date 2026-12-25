@@ -947,7 +947,11 @@ def _do_normal(page, items: list, budget: int) -> int:
             why = res.get("err") or "超时"
             core.log(f"  普通居民单 交付失败（订单 {box}）：{why}")
             if "5000" in str(why):
+                # 一次被拒就停手：继续交付只会让服务端把锁号时间不断刷新
+                core.log_denied_call("resident_normal", {"box": box, "err": why})
                 core.note_denied("普通居民单交付 code=5000")
+                core.risk_stop("普通居民单交付")
+                break
             if "今日完成订单次数已达上限" in why:
                 _LIMIT_UNTIL["normal"] = _next_midnight_ts()
                 break
@@ -1054,6 +1058,8 @@ def do_orders(page, args) -> int:
             continue          # 这一类今天已到上限，其它类型照常处理
         if key == "normal":
             done += _do_normal(page, st.get("normal") or [], order_max - done)
+            if core.STOP:
+                break
             continue
         o = st.get(key) or {}
         if not o or not o.get("flowers"):
@@ -1102,7 +1108,12 @@ def do_orders(page, args) -> int:
             why = res.get("err") or "超时"
             core.log(f"  {kind} 交付失败：{why}")
             if "5000" in str(why):
+                # 与顾客单一致：一次被拒立即停手，不在锁号边缘继续发交付请求
+                core.log_denied_call("resident_special",
+                                     {"kind": key, "order": o, "err": why})
                 core.note_denied(f"{kind}交付 code=5000")
+                core.risk_stop(f"{kind}交付")
+                break
             if "今日完成订单次数已达上限" in why:
                 _LIMIT_UNTIL[key] = _next_midnight_ts()
                 _note_limit(key, kind, enabled)

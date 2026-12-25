@@ -761,6 +761,25 @@ def risk_stop(kind: str = "") -> None:
     STOP = True
 
 
+# ===== 写请求取证：被服务端拒绝（5000）时留下请求参数与本地快照 =====
+# 下次锁号可以直接区分「订单过期/已被替换」「花艺库存不符」「配方未解锁」等原因，
+# 不用再靠日志猜。
+DENIED_CALL_LOG = LOG_DIR / "order_calls.jsonl"
+
+
+def log_denied_call(kind: str, payload: dict | None = None) -> None:
+    """把一次被拒写请求的参数 + 本地快照追加到 logs/order_calls.jsonl（尽力而为）"""
+    try:
+        rec = {"at": time.strftime("%Y-%m-%d %H:%M:%S"), "kind": kind}
+        rec.update(payload or {})
+        DENIED_CALL_LOG.parent.mkdir(parents=True, exist_ok=True)
+        with open(DENIED_CALL_LOG, "a", encoding="utf-8") as f:
+            f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+    except (OSError, TypeError, ValueError) as e:
+        log(f"[取证] 写入 {DENIED_CALL_LOG.name} 失败：{e!r}")
+
+
+
 # ===== 广告领奖链路：建单 → 模拟观看 → 领取 =====
 # 旧客户端：不用 UT.share：它内部有个「分享进行中」的闭包标记，一旦某次流程被中断
 # （例如广告播放中途点了停止），标记永久为真，之后所有 UT.share 调用都会静默无操作、
@@ -1452,7 +1471,13 @@ def leave_module(name: str) -> None:
 
 
 def run_module(name: str, fn, *args, **kwargs):
-    """在模块心跳包裹下执行函数；异常照常向上抛，由主循环统一自愈"""
+    """在模块心跳包裹下执行函数；异常照常向上抛，由主循环统一自愈
+
+    风控停机（STOP 已置真）后不再启动新模块：一次 code=5000 之后，本轮剩下的
+    顾客单/花架/居民单等写操作必须全部让开，否则会在锁号边缘继续发请求。
+    """
+    if STOP:
+        return 0
     enter_module(name)
     try:
         return fn(*args, **kwargs)

@@ -13,7 +13,7 @@
     "garden": {
       "enabled": true,
       "mode": "stock",
-      "plant_under": 3900,
+      "plant_under": 4100,
       "layout": [
         {
           "quality": "普品",
@@ -56,9 +56,9 @@
           "plots": 0
         }
       ],
-      "default_mode": "flower",
-      "default_quality": "华品",
-      "default_name": "琵琶弦韵",
+      "default_mode": "empty",
+      "default_quality": "仙品",
+      "default_name": "花阶聆音",
       "water": true,
       "free_speedup": true
     },
@@ -70,16 +70,17 @@
     },
     "orders": {
       "enabled": true,
-      "order_max": 350,
+      "order_max": 352,
       "num_min": 1
     },
     "residents": {
       "enabled": false,
-      "order_max": 340,
+      "order_max": 1000,
       "types": [
-        "team",
         "satin",
-        "decorate"
+        "decorate",
+        "team",
+        "normal"
       ]
     },
     "racks": {
@@ -94,8 +95,8 @@
       "draw_budget": 10000
     },
     "guild": {
-      "enabled": true,
-      "interval": 120
+      "enabled": false,
+      "interval": 60
     },
     "race": {
       "enabled": false,
@@ -103,7 +104,8 @@
       "score_min": 21,
       "window": "周二 09:00 – 周日 21:00",
       "types": [
-        3036
+        3036,
+        3023
       ]
     },
     "feast": {
@@ -130,7 +132,7 @@
     },
     "poll": {
       "enabled": true,
-      "interval": 60
+      "interval": 50
     },
     "night": {
       "enabled": true,

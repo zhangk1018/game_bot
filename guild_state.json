@@ -3,158 +3,158 @@
   "mb_ready": true,
   "mature": 30,
   "land_count": 15,
-  "interval_min": 120,
+  "interval_min": 60,
   "lands": [
     {
       "id": 1,
       "lvl": 10,
-      "flwId": 23736,
-      "name": "蓝星眼琉璃草",
+      "flwId": 23363,
+      "name": "欢雪颂冬",
       "mature": 2,
       "stock": 36,
       "cycle": 600,
-      "nextAt": 1798068144439
+      "nextAt": 1798127978197
     },
     {
       "id": 2,
       "lvl": 10,
-      "flwId": 23736,
-      "name": "蓝星眼琉璃草",
+      "flwId": 23363,
+      "name": "欢雪颂冬",
       "mature": 2,
       "stock": 36,
       "cycle": 600,
-      "nextAt": 1798068144439
+      "nextAt": 1798127978197
     },
     {
       "id": 3,
       "lvl": 10,
-      "flwId": 23736,
-      "name": "蓝星眼琉璃草",
+      "flwId": 23363,
+      "name": "欢雪颂冬",
       "mature": 2,
       "stock": 36,
       "cycle": 600,
-      "nextAt": 1798068144440
+      "nextAt": 1798127978197
     },
     {
       "id": 4,
       "lvl": 10,
-      "flwId": 23736,
-      "name": "蓝星眼琉璃草",
+      "flwId": 23363,
+      "name": "欢雪颂冬",
       "mature": 2,
       "stock": 36,
       "cycle": 600,
-      "nextAt": 1798068144440
+      "nextAt": 1798127978197
     },
     {
       "id": 5,
       "lvl": 10,
-      "flwId": 23736,
-      "name": "蓝星眼琉璃草",
+      "flwId": 23363,
+      "name": "欢雪颂冬",
       "mature": 2,
       "stock": 36,
       "cycle": 600,
-      "nextAt": 1798068144440
+      "nextAt": 1798127978198
     },
     {
       "id": 6,
       "lvl": 10,
-      "flwId": 23736,
-      "name": "蓝星眼琉璃草",
+      "flwId": 23363,
+      "name": "欢雪颂冬",
       "mature": 2,
       "stock": 36,
       "cycle": 600,
-      "nextAt": 1798068144440
+      "nextAt": 1798127978198
     },
     {
       "id": 7,
       "lvl": 10,
-      "flwId": 23736,
-      "name": "蓝星眼琉璃草",
+      "flwId": 23363,
+      "name": "欢雪颂冬",
       "mature": 2,
       "stock": 36,
       "cycle": 600,
-      "nextAt": 1798068144440
+      "nextAt": 1798127978198
     },
     {
       "id": 8,
       "lvl": 10,
-      "flwId": 23736,
-      "name": "蓝星眼琉璃草",
+      "flwId": 23363,
+      "name": "欢雪颂冬",
       "mature": 2,
       "stock": 36,
       "cycle": 600,
-      "nextAt": 1798068144440
+      "nextAt": 1798127978198
     },
     {
       "id": 9,
       "lvl": 10,
-      "flwId": 23736,
-      "name": "蓝星眼琉璃草",
+      "flwId": 23363,
+      "name": "欢雪颂冬",
       "mature": 2,
       "stock": 36,
       "cycle": 600,
-      "nextAt": 1798068144440
+      "nextAt": 1798127978198
     },
     {
       "id": 10,
       "lvl": 10,
-      "flwId": 23736,
-      "name": "蓝星眼琉璃草",
+      "flwId": 23363,
+      "name": "欢雪颂冬",
       "mature": 2,
       "stock": 36,
       "cycle": 600,
-      "nextAt": 1798068144440
+      "nextAt": 1798127978198
     },
     {
       "id": 11,
       "lvl": 10,
-      "flwId": 23736,
-      "name": "蓝星眼琉璃草",
+      "flwId": 23363,
+      "name": "欢雪颂冬",
       "mature": 2,
       "stock": 36,
       "cycle": 600,
-      "nextAt": 1798068144440
+      "nextAt": 1798127978198
     },
     {
       "id": 12,
       "lvl": 10,
-      "flwId": 23736,
-      "name": "蓝星眼琉璃草",
+      "flwId": 23363,
+      "name": "欢雪颂冬",
       "mature": 2,
       "stock": 36,
       "cycle": 600,
-      "nextAt": 1798068144440
+      "nextAt": 1798127978198
     },
     {
       "id": 13,
       "lvl": 10,
-      "flwId": 23736,
-      "name": "蓝星眼琉璃草",
+      "flwId": 23363,
+      "name": "欢雪颂冬",
       "mature": 2,
       "stock": 36,
       "cycle": 600,
-      "nextAt": 1798068144440
+      "nextAt": 1798127978198
     },
     {
       "id": 14,
       "lvl": 10,
-      "flwId": 23736,
-      "name": "蓝星眼琉璃草",
+      "flwId": 23363,
+      "name": "欢雪颂冬",
       "mature": 2,
       "stock": 36,
       "cycle": 600,
-      "nextAt": 1798068144440
+      "nextAt": 1798127978198
     },
     {
       "id": 15,
       "lvl": 10,
-      "flwId": 23736,
-      "name": "蓝星眼琉璃草",
+      "flwId": 23363,
+      "name": "欢雪颂冬",
       "mature": 2,
       "stock": 36,
       "cycle": 600,
-      "nextAt": 1798068144440
+      "nextAt": 1798127978198
     }
   ],
-  "updated_at": "2026-12-24 07:16:20"
+  "updated_at": "2026-12-24 23:59:29"
 }

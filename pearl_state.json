@@ -1,19 +1,19 @@
 {
   "source": "世界",
   "hire_cap": 3,
-  "hire_item": 477,
-  "can_recv": 3544,
+  "hire_item": 446,
+  "can_recv": 5707,
   "places": [
     {
       "place_id": 1,
       "state": "劳动中",
-      "labor_uid": 18756881100538,
-      "name": "s538.叶叶耶耶",
-      "lvl": 48,
-      "labor_end_at": 1798074808015,
-      "labor_left": 7013,
-      "next_at": 1798067968712,
-      "can_recv": 1230,
+      "labor_uid": 2769958100111,
+      "name": "s111.令狐绿旋",
+      "lvl": 38,
+      "labor_end_at": 1798184947587,
+      "labor_left": 7007,
+      "next_at": 1798178108320,
+      "can_recv": 1847,
       "remain": 195,
       "total": 200,
       "make_num": 5
@@ -21,13 +21,13 @@
     {
       "place_id": 2,
       "state": "劳动中",
-      "labor_uid": 40102387100723,
-      "name": "s723.钮祜禄槿安",
-      "lvl": 44,
-      "labor_end_at": 1798074809425,
-      "labor_left": 7015,
-      "next_at": 1798067969712,
-      "can_recv": 1190,
+      "labor_uid": 5539425100228,
+      "name": "s228.花中之王",
+      "lvl": 39,
+      "labor_end_at": 1798184948891,
+      "labor_left": 7008,
+      "next_at": 1798178109320,
+      "can_recv": 1795,
       "remain": 195,
       "total": 200,
       "make_num": 5
@@ -35,16 +35,16 @@
     {
       "place_id": 3,
       "state": "劳动中",
-      "labor_uid": 40113969100723,
-      "name": "s723.花海",
+      "labor_uid": 8307732100694,
+      "name": "s694.花之韵",
       "lvl": 40,
-      "labor_end_at": 1798074810911,
-      "labor_left": 7016,
-      "next_at": 1798067971713,
-      "can_recv": 1124,
-      "remain": 156,
-      "total": 160,
-      "make_num": 4
+      "labor_end_at": 1798184950086,
+      "labor_left": 7009,
+      "next_at": 1798178110321,
+      "can_recv": 2065,
+      "remain": 273,
+      "total": 280,
+      "make_num": 7
     },
     {
       "place_id": 4,
@@ -61,5 +61,5 @@
       "make_num": 0
     }
   ],
-  "updated_at": "2026-12-24 07:16:34"
+  "updated_at": "2026-12-25 13:52:20"
 }

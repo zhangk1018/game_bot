@@ -158,9 +158,13 @@ REJECT_RETRY_SEC = 600.0
 
 # 纯接口完成一单：花艺库存不足时先 makeFlowerArt 制作，再 finishOrder 交付。
 # 不打开 OrderCustomerDlg，不点「一键制作」，不依赖快速交付开关。
+# 交付前后都以服务端推送的 orderMap 为准：订单不在/已变化就直接放弃，
+# 库存不够也绝不发 finishOrder——这两类请求正是服务端回 code=5000 的主要来源。
 CUSTOMER_FINISH_JS = """
 async (args) => {
-  const npcId = args[0], artId = args[1], need = args[2], vase = args[3], flowers = args[4];
+  const npcId = Number(args[0]) || 0, artId = Number(args[1]) || 0;
+  const need = Number(args[2]) || 0, vase = Number(args[3]) || 0;
+  const flowers = (args[4] || []).map(Number);
   const W = document.getElementById('game-iframe').contentWindow;
   const G = W.G;
   if (!G || !G.orderCustomerCtrl || !G.flowerArtCtrl) {
@@ -169,22 +173,46 @@ async (args) => {
   const ctrl = G.orderCustomerCtrl, art = G.flowerArtCtrl;
   const sleep = (ms) => new Promise(r => setTimeout(r, ms));
   const sink = (v) => { try { return JSON.stringify(v); } catch (e) { return String(v); } };
+  const num = (iid) => { try { return Number(G.usrCtrl.getItemNum(iid)) || 0; } catch (e) { return 0; } };
+  const entry = () => {
+    const map = (ctrl.d && ctrl.d.orderMap) || {};
+    const o = map[String(npcId)] || map[npcId];
+    if (!o) return null;
+    return { artId: Number(o.artId) || 0, num: Number(o.num) || 0 };
+  };
+  const diag = (extra) => Object.assign({
+    npcId: npcId, artId: artId, num: need, vase: vase, flowers: flowers,
+    stock: num(artId),
+    orderMap: Object.keys((ctrl.d && ctrl.d.orderMap) || {}),
+  }, extra || {});
 
-  let stock = Number(G.usrCtrl.getItemNum(artId)) || 0;
+  // 交付前用服务端推送的 orderMap 再核对一次：订单已经不在或被替换就放弃，
+  // 不拿过期 npcId / 旧花艺数量去发 finishOrder
+  const now = entry();
+  if (!now) return { ok: false, reason: '订单已不在列表中', stale: true, diag: diag() };
+  if (now.artId && now.artId !== artId) {
+    return { ok: false, reason: '订单花艺已变化', stale: true, diag: diag() };
+  }
+  if (now.num && now.num !== need) {
+    return { ok: false, reason: '订单数量已变化', stale: true, diag: diag() };
+  }
+
+  const stockBefore = num(artId);
+  let stock = stockBefore;
   let crafted = 0;
   if (stock < need) {
-    if (!vase || !(flowers || []).length) return { ok: false, reason: '缺少花艺配方' };
+    if (!vase || !flowers.length) return { ok: false, reason: '缺少花艺配方', diag: diag() };
     // 只提交客户端「可制作列表」里的配方：未解锁/等级不足的配方服务端会直接回 5000，
     // 而这种被拒的写请求实测会在数秒内触发角色数据锁定，绝对不能在客户端盲目制作。
     let craftable = null;
     try { craftable = (art.d && art.d.makeList) ? art.d.makeList.map(Number) : null; } catch (e) {}
-    if (craftable && craftable.length && craftable.indexOf(Number(args[1])) < 0) {
-      return { ok: false, reason: '配方未解锁（不在可制作列表）' };
+    if (craftable && craftable.length && craftable.indexOf(artId) < 0) {
+      return { ok: false, reason: '配方未解锁（不在可制作列表）', diag: diag() };
     }
     const lack = need - stock;
     for (const fid of flowers) {
-      if ((Number(G.usrCtrl.getItemNum(fid)) || 0) < lack) {
-        return { ok: false, reason: `花材不足（花 ${fid}）` };
+      if (num(fid) < lack) {
+        return { ok: false, reason: `花材不足（花 ${fid}）`, diag: diag() };
       }
     }
     const made = await new Promise((resolve) => {
@@ -197,13 +225,18 @@ async (args) => {
           (err) => fin({ ok: false, reason: '制作失败：' + sink(err) }));
       } catch (e) { fin({ ok: false, reason: '制作异常：' + e }); }
     });
-    if (!made.ok) return made;
+    if (!made.ok) return { ok: false, reason: made.reason, diag: diag({ stockBefore: stockBefore }) };
     crafted = lack;
     for (let i = 0; i < 25; i++) {
-      stock = Number(G.usrCtrl.getItemNum(artId)) || 0;
+      stock = num(artId);
       if (stock >= need) break;
       await sleep(100);
     }
+  }
+  // 交付前再确认库存：客户端缓存可能比服务端多，库存不够就等下一轮，不发请求
+  if (stock < need) {
+    return { ok: false, reason: `花艺库存不足（${stock}/${need}）`,
+             diag: diag({ stockBefore: stockBefore }) };
   }
 
   const res = await new Promise((resolve) => {
@@ -216,19 +249,30 @@ async (args) => {
         (err) => fin({ ok: false, reason: '交付失败：' + sink(err) }));
     } catch (e) { fin({ ok: false, reason: '交付异常：' + e }); }
   });
-  if (!res.ok) return res;
-  // 接口交付不会触发客户端的「完成订单」事件，手动清掉这个 NPC。
-  // 否则残留 NPC 会让 orderNpcMgr 误以为还有订单（getCount 不降），再也不生成新单
-  try { G.orderNpcMgr && G.orderNpcMgr._rmOrderNpcOnly(npcId); } catch (e) {}
-  return { ok: true, artId: artId, num: need, crafted: crafted };
+  if (!res.ok) {
+    return { ok: false, reason: res.reason,
+             diag: diag({ stockBefore: stockBefore, crafted: crafted }) };
+  }
+
+  // 只有服务端推送把这一单从 orderMap 移除后，才清理对应 NPC 节点；
+  // 订单还在说明服务端没认这笔交付，保留 NPC 让客户端继续按真实状态走
+  let gone = false;
+  for (let i = 0; i < 50; i++) {
+    if (!entry()) { gone = true; break; }
+    await sleep(100);
+  }
+  if (gone) {
+    try { G.orderNpcMgr && G.orderNpcMgr._rmOrderNpcOnly(npcId); } catch (e) {}
+  }
+  return { ok: true, artId: artId, num: need, crafted: crafted, gone: gone,
+           diag: diag({ stockBefore: stockBefore }) };
 }
 """
 
-# 没有订单时主动触发客户端生成新订单。
-# 客户端 orderNpcMgr 用 _npcDataMap 里的 NPC 数量判断还能不能生成（getCount），
-# 而接口交付不会走客户端的完成事件，残留 NPC 会让它一直以为还有 3 单、永远不再盖单。
-# 这里先清掉 orderMap 里已不存在的残留 NPC，再调客户端自己的生成判定
-# （内部会发 gs.orderCustomer.genOrder，并按 nextGenTime / 每日上限决定节奏）。
+# 没有订单时主动触发生成新订单。
+# 只认服务端推送进 orderMap 的订单：不再拿本地 NPC 计数去猜「还有几单」，
+# 也不在生成前手动清理 NPC 节点（那会让客户端以为有空位，而服务端并没有）。
+# 生成接口的错误必须带出来——旧实现用空回调把失败吞了，看不出被拒原因。
 CUSTOMER_GEN_JS = """
 async () => {
   const W = document.getElementById('game-iframe').contentWindow;
@@ -236,49 +280,47 @@ async () => {
   if (!G || !G.orderCustomerCtrl) return { ok: false, reason: '订单控制器未就绪' };
   const ctrl = G.orderCustomerCtrl, mgr = G.orderNpcMgr;
   const sleep = (ms) => new Promise(r => setTimeout(r, ms));
-  const count = () => Object.keys((ctrl.d && ctrl.d.orderMap) || {}).length;
-  if (count() > 0) return { ok: true, count: count(), skip: true };
+  const keys = () => Object.keys((ctrl.d && ctrl.d.orderMap) || {});
+  if (keys().length) return { ok: true, count: keys().length, skip: true };
 
-  // 1) 清理已交付但没被客户端移除的残留 NPC（orderMap 里已没有这个 npcId）
-  let cleaned = 0;
-  try {
-    const dm = (mgr && mgr._npcDataMap) || {};
-    for (const uid of Object.keys(dm)) {
-      const d = dm[uid];
-      if (!d || d.isVisit) continue;
-      if (ctrl.d.orderMap && ctrl.d.orderMap[uid]) continue;
-      try { mgr._rmOrderNpcOnly(Number(uid)); cleaned++; } catch (e) {}
-    }
-  } catch (e) {}
-
-  // 2) 还没到生成时间就等（客户端按 nextGenTime 控制节奏）
+  // 1) 按服务端下发的 nextGenTime 控制节奏（客户端自己也是按这个时间生成）
   let nextMs = 0;
   try {
     const t = ctrl.d && ctrl.d.nextGenTime;
     nextMs = t ? (t.getTime ? t.getTime() : new Date(t).getTime()) : 0;
   } catch (e) {}
   if (nextMs && Date.now() + 500 < nextMs) {
-    return { ok: true, count: 0, cleaned, wait: Math.round((nextMs - Date.now()) / 1000) };
+    return { ok: true, count: 0, wait: Math.round((nextMs - Date.now()) / 1000) };
   }
 
-  // 3) 调客户端自己的生成判定（内部会发 genOrder 请求）
-  if (mgr && typeof mgr._checkGenOrderNpc === 'function') {
-    try { mgr._checkGenOrderNpc(); }
-    catch (e) { return { ok: false, reason: '触发生成失败：' + e, cleaned }; }
-  } else if (typeof ctrl.genOrder === 'function') {
-    const visits = (mgr && typeof mgr.getVisitNpcIds === 'function') ? mgr.getVisitNpcIds() : [];
-    try { ctrl.genOrder(visits, () => {}, () => {}); }
-    catch (e) { return { ok: false, reason: 'genOrder 失败：' + e, cleaned }; }
-  } else {
-    return { ok: false, reason: '游戏没有生成订单的接口', cleaned };
+  // 2) 走服务端生成接口，把 ok/err 回调结果带回去
+  const visits = (mgr && typeof mgr.getVisitNpcIds === 'function') ? mgr.getVisitNpcIds() : [];
+  const gen = { sent: false, ok: false, err: null };
+  if (typeof ctrl.genOrder === 'function') {
+    try {
+      ctrl.genOrder(visits,
+        () => { gen.ok = true; },
+        (e) => {
+          gen.err = (e && (e.msg || e.code)) ? String(e.msg || ('code=' + e.code)) : String(e);
+        });
+      gen.sent = true;
+    } catch (e) {
+      gen.sent = true;
+      gen.err = '调用异常：' + e;
+    }
+  }
+  if (!gen.sent) {
+    // 不再走 _checkGenOrderNpc：它按本地 NPC 数量判断还能不能生成，
+    // 客户端状态一旦和服务端不一致就会白跑甚至触发非法请求
+    return { ok: false, reason: '游戏没有生成订单的接口（genOrder）' };
   }
 
-  // 4) 等新订单落到 orderMap（服务端回包 + 推送）
+  // 3) 等服务端把新订单推进 orderMap（本地不造订单）
   for (let i = 0; i < 40; i++) {
     await sleep(100);
-    if (count() > 0) return { ok: true, count: count(), cleaned };
+    if (keys().length) return { ok: true, count: keys().length, gen: gen };
   }
-  return { ok: true, count: 0, cleaned };
+  return { ok: true, count: 0, gen: gen };
 }
 """
 
@@ -343,21 +385,34 @@ def do_orders(page, args) -> int:
                      f"（花瓶={o.get('vase')} 花材={o.get('flowers')}）")
         return 0
     if not orders:
-        # 订单为空：主动触发客户端生成新订单（并清掉接口交付留下的残留 NPC），
-        # 否则不点主界面小人图标就永远不会盖新单
+        # 订单为空：按服务端 nextGenTime 触发一次生成，等它把订单推进 orderMap
         now = time.time()
         if now - _last_gen_try >= GEN_RETRY_SEC:
             _last_gen_try = now
+            core.log("顾客单：订单为空，请求生成新订单")
             g = page.evaluate(CUSTOMER_GEN_JS) or {}
             if not g.get("ok"):
                 core.log(f"顾客单：触发新订单失败：{g.get('reason')}")
-            elif g.get("count"):
-                state = page.evaluate(CUSTOMER_ORDERS_JS)
-                orders = state.get("orders") or []
-                core.log(f"顾客单：已生成新订单 {len(orders)} 单"
-                         + (f"（清理残留 NPC {g['cleaned']} 个）" if g.get("cleaned") else ""))
-            elif g.get("cleaned"):
-                core.log(f"顾客单：清理残留 NPC {g['cleaned']} 个，暂未生成新单")
+            else:
+                gen = g.get("gen") or {}
+                gen_err = str(gen.get("err") or "")
+                if gen_err:
+                    # 生成接口的错误不能再吞：出现 5000 说明角色数据已被服务端判不一致
+                    core.log(f"顾客单：生成订单返回失败：{gen_err}")
+                    if "5000" in gen_err:
+                        core.log_denied_call("customer_gen", {"err": gen_err,
+                                                             "count": g.get("count")})
+                        core.risk_stop("顾客单生成订单")
+                        return 0
+                if g.get("count"):
+                    state = page.evaluate(CUSTOMER_ORDERS_JS)
+                    orders = state.get("orders") or []
+                    core.log(f"顾客单：已生成新订单 {len(orders)} 单")
+                elif g.get("wait"):
+                    core.log(f"顾客单：未到服务端生成时间，约 {int(g.get('wait') or 0)} 秒后可再生成")
+                elif not gen_err:
+                    core.log("顾客单：生成请求已发出，本次未收到新单"
+                             f"（回包 ok={'是' if gen.get('ok') else '否'}）")
         if not orders:
             return 0
 
@@ -377,6 +432,10 @@ def do_orders(page, args) -> int:
                          f"（{o.get('num')} 个），顾客已离开")
             else:
                 core.log(f"顾客单：拒绝 npc={npc} 未成功（{err}），本单暂不处理")
+                if "5000" in str(err):
+                    core.log_denied_call("customer_reject", {"npc": npc, "err": err})
+                    core.risk_stop("顾客单拒绝订单")
+                    return 0
         orders = [o for o in orders if int(o.get("num") or 1) > num_min]
         if not orders:
             return 0
@@ -406,23 +465,29 @@ def do_orders(page, args) -> int:
         if not res.get("ok"):
             reason = res.get("reason") or "未知原因"
             core.log(f"  顾客单 npc={npc} 跳过：{reason}")
+            if res.get("stale"):
+                # 订单在服务端已变化/消失：不下发写请求，按最新列表下一轮处理
+                continue
             if "5000" in reason:
-                # 写请求被服务端拒绝：实测 0~5 秒内就会锁角色数据，立即停机
+                # 写请求被服务端拒绝：一次就停手，绝不在锁号边缘继续发订单请求
+                core.log_denied_call("customer", {
+                    "npc": npc, "art": o.get("artId"), "num": o.get("num"),
+                    "vase": o.get("vase"), "flowers": o.get("flowers"),
+                    "reason": reason, "diag": res.get("diag"),
+                })
                 core.note_denied("顾客单交付/制作 code=5000")
                 core.risk_stop("顾客单制作/交付")
                 _craft_cooldown[npc] = time.time() + 1800
+                break
             if ("花材不足" in reason or "缺少花艺配方" in reason
-                    or "配方未解锁" in reason):
+                    or "配方未解锁" in reason or "花艺库存不足" in reason):
                 # 缺花材/无配方短期内不会恢复，冷却 10 分钟避免反复尝试
                 _craft_cooldown[npc] = time.time() + CRAFT_COOLDOWN_SEC
             continue
 
-        # 交付请求已回包：稍等订单列表刷新，确认该 npc 从 orderMap 消失
-        page.wait_for_timeout(400)
-        left = page.evaluate(CUSTOMER_ORDERS_JS)
-        still = any(int(x["npcId"]) == npc for x in (left.get("orders") or []))
-        if still:
-            core.log(f"  顾客单 npc={npc} 接口回包但订单仍在，下一轮重试")
+        # 只有服务端推送把订单从 orderMap 移除，才算这单真的交付成功
+        if not res.get("gone"):
+            core.log(f"  顾客单 npc={npc} 接口回包但服务端订单仍在，下一轮重试")
             continue
 
         _craft_cooldown.pop(npc, None)

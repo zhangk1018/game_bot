@@ -1,23 +1,41 @@
 {
-  "updated_at": "2026-12-24 07:16:32",
+  "updated_at": "2026-12-25 14:16:43",
   "total": 64,
   "rows": [
     {
-      "flowerId": 23546,
-      "name": "月蓝乱子草",
-      "growSec": 1400,
-      "growTime": "23:20",
-      "plots": 16,
-      "remainingSec": 69,
-      "leftCnt": 2
+      "flowerId": 23073,
+      "name": "白鹤芋",
+      "growSec": 1160,
+      "growTime": "19:20",
+      "plots": 4,
+      "remainingSec": 102,
+      "leftCnt": 1
     },
     {
-      "flowerId": 23072,
-      "name": "红鹤芋",
-      "growSec": 1080,
-      "growTime": "18:00",
-      "plots": 4,
-      "remainingSec": 603,
+      "flowerId": 23033,
+      "name": "粉色风信子",
+      "growSec": 1280,
+      "growTime": "21:20",
+      "plots": 8,
+      "remainingSec": 123,
+      "leftCnt": 3
+    },
+    {
+      "flowerId": 23031,
+      "name": "紫色风信子",
+      "growSec": 1200,
+      "growTime": "20:00",
+      "plots": 8,
+      "remainingSec": 294,
+      "leftCnt": 1
+    },
+    {
+      "flowerId": 23032,
+      "name": "合欢花",
+      "growSec": 1240,
+      "growTime": "20:40",
+      "plots": 12,
+      "remainingSec": 457,
       "leftCnt": 2
     },
     {
@@ -25,35 +43,44 @@
       "name": "迎春花",
       "growSec": 1280,
       "growTime": "21:20",
-      "plots": 4,
-      "remainingSec": 803,
-      "leftCnt": 2
-    },
-    {
-      "flowerId": 23037,
-      "name": "栀子花",
-      "growSec": 1440,
-      "growTime": "24:00",
-      "plots": 4,
-      "remainingSec": 1039,
+      "plots": 8,
+      "remainingSec": 477,
       "leftCnt": 3
     },
     {
-      "flowerId": 23036,
-      "name": "明黄如意菊",
-      "growSec": 1400,
-      "growTime": "23:20",
-      "plots": 16,
-      "remainingSec": 1050,
+      "flowerId": 23074,
+      "name": "薄藤铁线莲",
+      "growSec": 1120,
+      "growTime": "18:40",
+      "plots": 4,
+      "remainingSec": 539,
       "leftCnt": 2
     },
     {
-      "flowerId": 23239,
-      "name": "粉矢车菊",
-      "growSec": 1400,
-      "growTime": "23:20",
-      "plots": 20,
-      "remainingSec": 1050,
+      "flowerId": 23075,
+      "name": "香水百合",
+      "growSec": 1200,
+      "growTime": "20:00",
+      "plots": 8,
+      "remainingSec": 872,
+      "leftCnt": 1
+    },
+    {
+      "flowerId": 23072,
+      "name": "红鹤芋",
+      "growSec": 1080,
+      "growTime": "18:00",
+      "plots": 4,
+      "remainingSec": 1069,
+      "leftCnt": 1
+    },
+    {
+      "flowerId": 23076,
+      "name": "凤梨花",
+      "growSec": 1240,
+      "growTime": "20:40",
+      "plots": 8,
+      "remainingSec": 1144,
       "leftCnt": 2
     }
   ]

@@ -771,7 +771,8 @@ def main() -> int:
                     if args.garden:
                         # 控制台「立即成熟」：先用加速卡/广告催熟，再走正常种植/收获。
                         # 手动请求优先执行，夜间低写入也照常（不受夜间开关限制）
-                        ripen_mode = garden.take_ripen_request() if not args.dry_run else None
+                        ripen_mode = garden.take_ripen_request() \
+                            if not args.dry_run and not core.STOP else None
                         if ripen_mode:
                             try:
                                 res = garden.ripen_all(page, ripen_mode)
@@ -785,7 +786,8 @@ def main() -> int:
                             except Exception as e:
                                 core.log(f"立即成熟失败：{e!r}", mod="鲜花种植")
                         # 控制台「地块使用-加速」：用加速卡催熟指定品种
-                        speed_fid = garden.take_flower_speed_request() if not args.dry_run else None
+                        speed_fid = garden.take_flower_speed_request() \
+                            if not args.dry_run and not core.STOP else None
                         if speed_fid:
                             try:
                                 garden.speedup_flower(page, speed_fid)
@@ -809,7 +811,7 @@ def main() -> int:
                         # 加成（4 小时双倍金币）到期监控：每轮检查，到期立刻看广告续上
                         if not args.dry_run:
                             try:
-                                if not night or args.night_ads:
+                                if not core.STOP and (not night or args.night_ads):
                                     resident_orders.keep_bonus(page)
                             except Exception as e:
                                 core.log(f"加成续期失败：{e!r}", mod="居民订单")
@@ -851,7 +853,8 @@ def main() -> int:
                         if args.team and (not night or args.night_orders):
                             acted += core.run_module("居民团体单", team_orders.do_team, page, args)
                         # 控制台「免费元宝礼包」：本轮末看广告领取，避免广告弹窗干扰其它模块
-                        if (not args.dry_run and (not night or args.night_daily or args.night_ads)
+                        if (not args.dry_run and not core.STOP
+                                and (not night or args.night_daily or args.night_ads)
                                 and shop.take_request()):
                             try:
                                 shop.claim(page)
@@ -864,7 +867,8 @@ def main() -> int:
                             except Exception:
                                 pass
                         # 控制台「免费珍珠领取」：同样放在轮末，避免广告弹窗干扰其它模块
-                        if (not args.dry_run and (not night or args.night_daily or args.night_ads)
+                        if (not args.dry_run and not core.STOP
+                                and (not night or args.night_daily or args.night_ads)
                                 and pearl.take_request()):
                             try:
                                 pearl.claim_free(page)
@@ -877,7 +881,8 @@ def main() -> int:
                                 pass
                         # 控制台「领取雇佣书」（gs.pearl.recvDailyFree，每天 1 次）：
                         # 同样放在轮末，且每轮同步今日是否已领，供首页展示
-                        if (not args.dry_run and (not night or args.night_daily or args.night_ads)
+                        if (not args.dry_run and not core.STOP
+                                and (not night or args.night_daily or args.night_ads)
                                 and pearl.take_hire_request()):
                             try:
                                 pearl.claim_daily_hire(page)
@@ -891,7 +896,8 @@ def main() -> int:
                         # 福利宝箱：只手动领（控制台「抽奖」写请求文件），并每轮刷新 x/8 与倒计时
                         if not args.dry_run:
                             try:
-                                if ((not night or args.night_daily or args.night_ads)
+                                if (not core.STOP
+                                        and (not night or args.night_daily or args.night_ads)
                                         and welfare.take_request()):
                                     acted += welfare.do_box(page)
                                 else:
@@ -909,7 +915,7 @@ def main() -> int:
                                     info = welfare.box_info(page)
                                     if info.get("ok"):
                                         left = int(info.get("drawCnt") or 0)
-                                        if left > 0:
+                                        if left > 0 and not core.STOP:
                                             core.log(f"23:58 日终检查：福利宝箱还有 {left} 次未抽，自动领取",
                                                      mod="福利宝箱")
                                             acted += welfare.do_box(page)
@@ -917,7 +923,7 @@ def main() -> int:
                                             welfare.poll_state(page)
                                 except Exception as e:
                                     core.log(f"23:58 福利宝箱检查失败：{e!r}", mod="福利宝箱")
-                                if getattr(args, "water_drops", True):
+                                if getattr(args, "water_drops", True) and not core.STOP:
                                     try:
                                         st = water_drops.pending_buckets(page)
                                         if st:
@@ -927,7 +933,7 @@ def main() -> int:
                                     except Exception as e:
                                         core.log(f"23:58 收水桶检查失败：{e!r}", mod="我的水滴")
                         # 珍珠抽奖：控制台点「抽奖」后按预算抽，抽中目标或预算用完即停
-                        if (not args.dry_run and args.pearls
+                        if (not args.dry_run and args.pearls and not core.STOP
                                 and (not night or args.night_biz)):
                             try:
                                 acted += pearl.poll_draw(page, args.pearl_draw_budget)

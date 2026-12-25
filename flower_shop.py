@@ -331,6 +331,8 @@ def do_racks(page, args) -> int:
         else:
             core.log(f"花架收金币失败：{res.get('err') or '超时'}")
             if "5000" in str(res.get("err") or ""):
+                core.log_denied_call("rack_collect", {
+                    "racks": [r["id"] for r in ready], "err": res.get("err") or "超时"})
                 core.note_denied("花架收金币 code=5000")
                 core.risk_stop("花架收金币")
         page.wait_for_timeout(800)
@@ -382,6 +384,9 @@ def do_racks(page, args) -> int:
             core.log(f"花架上架 台{r['id']} 花艺 {p['iid']} 失败：{err}")
             if "5000" in str(err):
                 # 写请求被拒：花架状态可能已变（客户端快照过期），立即停，别重试
+                core.log_denied_call("rack_sell", {
+                    "rack": r["id"], "art": p["iid"], "num": num,
+                    "count": p["count"], "unit": p["unit"], "err": err})
                 core.note_denied("花架上架 code=5000")
                 core.risk_stop("花架上架")
             # 库存不足（code=301）就把这种花艺从候选剔除，换下一种
