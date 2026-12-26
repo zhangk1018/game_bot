@@ -445,7 +445,8 @@ def main() -> int:
     args.night_end = "07:00"
     args.night_interval = 240.0
     args.night_plant = args.night_orders = True
-    args.night_guild = False
+    args.night_guild = True      # 公会种植是 2 小时一次的纯接口收获，夜间照常跑
+    args.night_race = False      # 公会竞赛夜间仍暂停，写操作推迟到白天
     args.night_rack = args.night_daily = True
     args.night_biz = args.night_ads = True
     args.night_game = False
@@ -543,10 +544,12 @@ def main() -> int:
                              f"{'/珍珠' if args.night_biz else ''}"
                              f"{'/每日领取' if args.night_daily else ''}"
                              f"{'/广告加成' if args.night_ads else ''}"
+                             f"{'/公会种植' if args.night_guild else ''}"
+                             f"{'/公会竞赛' if args.night_race else ''}"
                              f"，控制台手动加速随时执行，其余写操作推迟到白天）", mod="系统")
                 else:
                     core.log("退出夜间低写入，恢复正常节奏", mod="系统")
-            race_on = bool(args.race) and (not night or args.night_guild)
+            race_on = bool(args.race) and (not night or args.night_race)
             guild_on = bool(args.guild) and (not night or args.night_guild)
             # 传给鲜花模块：夜间不做免费加速，但收获仍按自然成熟时间准点唤醒
             args.night_now = night

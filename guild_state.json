@@ -1,160 +1,160 @@
 {
   "has_fml": true,
   "mb_ready": true,
-  "mature": 30,
+  "mature": 15,
   "land_count": 15,
   "interval_min": 60,
   "lands": [
     {
       "id": 1,
       "lvl": 10,
-      "flwId": 23363,
-      "name": "欢雪颂冬",
-      "mature": 2,
+      "flwId": 23736,
+      "name": "蓝星眼琉璃草",
+      "mature": 1,
       "stock": 36,
       "cycle": 600,
-      "nextAt": 1798127978197
+      "nextAt": 1798283328261
     },
     {
       "id": 2,
       "lvl": 10,
-      "flwId": 23363,
-      "name": "欢雪颂冬",
-      "mature": 2,
+      "flwId": 23736,
+      "name": "蓝星眼琉璃草",
+      "mature": 1,
       "stock": 36,
       "cycle": 600,
-      "nextAt": 1798127978197
+      "nextAt": 1798283328261
     },
     {
       "id": 3,
       "lvl": 10,
-      "flwId": 23363,
-      "name": "欢雪颂冬",
-      "mature": 2,
+      "flwId": 23736,
+      "name": "蓝星眼琉璃草",
+      "mature": 1,
       "stock": 36,
       "cycle": 600,
-      "nextAt": 1798127978197
+      "nextAt": 1798283328261
     },
     {
       "id": 4,
       "lvl": 10,
-      "flwId": 23363,
-      "name": "欢雪颂冬",
-      "mature": 2,
+      "flwId": 23736,
+      "name": "蓝星眼琉璃草",
+      "mature": 1,
       "stock": 36,
       "cycle": 600,
-      "nextAt": 1798127978197
+      "nextAt": 1798283328261
     },
     {
       "id": 5,
       "lvl": 10,
-      "flwId": 23363,
-      "name": "欢雪颂冬",
-      "mature": 2,
+      "flwId": 23736,
+      "name": "蓝星眼琉璃草",
+      "mature": 1,
       "stock": 36,
       "cycle": 600,
-      "nextAt": 1798127978198
+      "nextAt": 1798283328261
     },
     {
       "id": 6,
       "lvl": 10,
-      "flwId": 23363,
-      "name": "欢雪颂冬",
-      "mature": 2,
+      "flwId": 23736,
+      "name": "蓝星眼琉璃草",
+      "mature": 1,
       "stock": 36,
       "cycle": 600,
-      "nextAt": 1798127978198
+      "nextAt": 1798283328261
     },
     {
       "id": 7,
       "lvl": 10,
-      "flwId": 23363,
-      "name": "欢雪颂冬",
-      "mature": 2,
+      "flwId": 23736,
+      "name": "蓝星眼琉璃草",
+      "mature": 1,
       "stock": 36,
       "cycle": 600,
-      "nextAt": 1798127978198
+      "nextAt": 1798283328261
     },
     {
       "id": 8,
       "lvl": 10,
-      "flwId": 23363,
-      "name": "欢雪颂冬",
-      "mature": 2,
+      "flwId": 23736,
+      "name": "蓝星眼琉璃草",
+      "mature": 1,
       "stock": 36,
       "cycle": 600,
-      "nextAt": 1798127978198
+      "nextAt": 1798283328262
     },
     {
       "id": 9,
       "lvl": 10,
-      "flwId": 23363,
-      "name": "欢雪颂冬",
-      "mature": 2,
+      "flwId": 23736,
+      "name": "蓝星眼琉璃草",
+      "mature": 1,
       "stock": 36,
       "cycle": 600,
-      "nextAt": 1798127978198
+      "nextAt": 1798283328262
     },
     {
       "id": 10,
       "lvl": 10,
-      "flwId": 23363,
-      "name": "欢雪颂冬",
-      "mature": 2,
+      "flwId": 23736,
+      "name": "蓝星眼琉璃草",
+      "mature": 1,
       "stock": 36,
       "cycle": 600,
-      "nextAt": 1798127978198
+      "nextAt": 1798283334175
     },
     {
       "id": 11,
       "lvl": 10,
-      "flwId": 23363,
-      "name": "欢雪颂冬",
-      "mature": 2,
+      "flwId": 23736,
+      "name": "蓝星眼琉璃草",
+      "mature": 1,
       "stock": 36,
       "cycle": 600,
-      "nextAt": 1798127978198
+      "nextAt": 1798283334175
     },
     {
       "id": 12,
       "lvl": 10,
-      "flwId": 23363,
-      "name": "欢雪颂冬",
-      "mature": 2,
+      "flwId": 23736,
+      "name": "蓝星眼琉璃草",
+      "mature": 1,
       "stock": 36,
       "cycle": 600,
-      "nextAt": 1798127978198
+      "nextAt": 1798283334175
     },
     {
       "id": 13,
       "lvl": 10,
-      "flwId": 23363,
-      "name": "欢雪颂冬",
-      "mature": 2,
+      "flwId": 23736,
+      "name": "蓝星眼琉璃草",
+      "mature": 1,
       "stock": 36,
       "cycle": 600,
-      "nextAt": 1798127978198
+      "nextAt": 1798283334175
     },
     {
       "id": 14,
       "lvl": 10,
-      "flwId": 23363,
-      "name": "欢雪颂冬",
-      "mature": 2,
+      "flwId": 23736,
+      "name": "蓝星眼琉璃草",
+      "mature": 1,
       "stock": 36,
       "cycle": 600,
-      "nextAt": 1798127978198
+      "nextAt": 1798283334175
     },
     {
       "id": 15,
       "lvl": 10,
-      "flwId": 23363,
-      "name": "欢雪颂冬",
-      "mature": 2,
+      "flwId": 23736,
+      "name": "蓝星眼琉璃草",
+      "mature": 1,
       "stock": 36,
       "cycle": 600,
-      "nextAt": 1798127978198
+      "nextAt": 1798283334175
     }
   ],
-  "updated_at": "2026-12-24 23:59:29"
+  "updated_at": "2026-12-26 18:59:54"
 }

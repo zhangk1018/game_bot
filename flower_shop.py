@@ -20,7 +20,27 @@ STATE_FILE = ROOT / "racks_state.json"
 
 # 花架没有待收/可上架时的最长复查间隔；有倒计时则以台位结束时间为准
 RACK_IDLE = 600.0
+# 台位等着处理（倒计时已到但状态没刷新 / 有空台没补上）时的短复查间隔。
+# 原来这些情况会落到 RACK_IDLE（10 分钟），金币收晚、上架也跟着晚。
+RACK_RETRY = 30.0
+RACK_EMPTY_RETRY = 120.0
+# 与控制台倒计时同口径：end_at 到点即视为售完，再留 2 秒余量防服务端秒差
+RACK_READY_GRACE = 2.0
 _due_at = 0.0
+_lag_note_at = 0.0
+
+
+def _rack_ready(r, now: float) -> bool:
+    """台位是否可收：state==2 或倒计时（end_at）已到
+
+    控制台「花艺售卖」的倒计时就是 end_at，和游戏 getRackState 的公式同源
+    （sellStartTime + num×sellTime）。切换场景/挂机暂停时客户端 getRackState
+    可能还停在 1，不能拿它当唯一依据，否则已售完的台位要等下一轮才收。
+    """
+    if r.get("state") == 2:
+        return True
+    end = float(r.get("end_at") or 0)
+    return bool(end) and end + RACK_READY_GRACE <= now
 
 
 def due_at() -> float:
@@ -47,15 +67,37 @@ def _schedule(racks, acted: int = 0, fail: bool = False) -> float:
         return _due_at
     selling = [r.get("end_at") or 0 for r in racks
                if (r.get("end_at") or 0) > now]
-    if selling:
+    # 倒计时已过（或没有倒计时）却还没变成可收：客户端状态刷新滞后，
+    # 不能只按其它台位的结束时间排期，否则这批金币要等到最后一台卖完才收
+    lagging = [r for r in racks
+               if r.get("state") == 1 and (r.get("end_at") or 0) <= now]
+    retry = []
+    if any(r.get("state") == 0 for r in racks):
+        retry.append(RACK_EMPTY_RETRY)      # 有空台：尽快补货，不能等其它台卖完
+    if lagging:
+        retry.append(RACK_RETRY)            # 该收了但状态没刷新：30 秒后复查
+    if retry:
+        _due_at = now + min(retry)
+    elif selling:
         _due_at = min(selling)
     elif acted:
         _due_at = now + 300.0       # 本轮刚上架，等售卖进度推进
-    elif any(r.get("state") == 0 for r in racks):
-        _due_at = now + 120.0       # 空台但本轮没补上（库存/加成问题）
+    elif racks:
+        _due_at = now + RACK_RETRY
     else:
         _due_at = now + RACK_IDLE
     return _due_at
+
+
+def _note_countdown_ready(racks) -> None:
+    """按倒计时判定可收、但客户端状态还没刷新：打一条日志，说明口径以控制台倒计时为准"""
+    global _lag_note_at
+    now = time.time()
+    if now - _lag_note_at < 300:
+        return
+    _lag_note_at = now
+    core.log("花架：台" + "、".join(str(r.get("id")) for r in racks)
+             + " 倒计时已到、客户端仍显示在售，按 end_at 口径直接收金币")
 
 RACK_STATE_JS = """
 () => {
@@ -73,7 +115,14 @@ RACK_STATE_JS = """
     try { if (d.iid) money = c.getSellMoney(d.iid, d.num); } catch (e) {}
     try { if (d.iid) name = mo.D.get('c_item', d.iid).name || ''; } catch (e) {}
     let endAt = 0;
-    try { if (d.sellStartTime) endAt = Date.parse(d.sellStartTime) + Number(d.num || 0) * sellTime * 1000; } catch (e) {}
+    try {
+      // 和游戏 getRackState 同源：sellStartTime + num × sellTime
+      if (d.sellStartTime) {
+        const st = (d.sellStartTime.getTime) ? d.sellStartTime.getTime()
+                                             : new Date(d.sellStartTime).getTime();
+        endAt = st + Number(d.num || 0) * sellTime * 1000;
+      }
+    } catch (e) {}
     return { id: Number(k), state: c.getRackState(r), iid: d.iid || 0, name,
              num: d.num || 0, money, endAt };
   }).sort((a, b) => a.id - b.id);
@@ -172,11 +221,16 @@ def poll_state(page) -> dict:
     if not st.get("ok"):
         return {}
     racks = []
+    now = time.time()
     for r in st.get("racks") or []:
         end_at = int(r.get("endAt") or 0)
+        state = r.get("state")
+        # 控制台也用 end_at 倒计时判断「待收」：倒计时归零后不再显示「在售」
+        if state == 1 and end_at and end_at / 1000 + RACK_READY_GRACE <= now:
+            state = 2
         racks.append({
             "id": r.get("id"),
-            "state": r.get("state"),
+            "state": state,
             "iid": r.get("iid") or 0,
             "name": r.get("name") or "",
             "num": r.get("num") or 0,
@@ -304,11 +358,15 @@ def do_racks(page, args) -> int:
         return 0
 
     acted = 0
-    ready = [r for r in racks if r["state"] == 2]
+    now_ts = time.time()
+    ready = [r for r in racks if _rack_ready(r, now_ts)]
     empty = [r for r in racks if r["state"] == 0]
     if not ready and not empty:
         _schedule(racks)
         return 0
+    by_countdown = [r for r in ready if r.get("state") != 2]
+    if by_countdown:
+        _note_countdown_ready(by_countdown)
 
     # 收金币和上架都依赖「广告加成（双倍金币）」：未恢复前暂停整个花艺售卖
     ad = _ensure_bonus(page, args, "花艺售卖")
@@ -360,7 +418,8 @@ def do_racks(page, args) -> int:
              f"，可用花艺 {[(p['iid'], p['unit'], p['count']) for p in prices[:4]]}")
     if not prices:
         core.log("花架上架跳过：背包没有可售花艺")
-        _schedule(racks, acted)
+        # 没货不是短时间能恢复的，别拿「有空台」当成 2 分钟后就能补上
+        _schedule([r for r in racks if r.get("state") != 0], acted)
         return acted
 
     for r in empty:

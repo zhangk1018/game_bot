@@ -1,87 +1,69 @@
 {
-  "updated_at": "2026-12-25 14:16:43",
+  "updated_at": "2026-12-26 18:59:27",
   "total": 64,
   "rows": [
     {
-      "flowerId": 23073,
-      "name": "白鹤芋",
-      "growSec": 1160,
-      "growTime": "19:20",
-      "plots": 4,
-      "remainingSec": 102,
-      "leftCnt": 1
-    },
-    {
-      "flowerId": 23033,
-      "name": "粉色风信子",
-      "growSec": 1280,
-      "growTime": "21:20",
-      "plots": 8,
-      "remainingSec": 123,
-      "leftCnt": 3
-    },
-    {
-      "flowerId": 23031,
-      "name": "紫色风信子",
-      "growSec": 1200,
-      "growTime": "20:00",
-      "plots": 8,
-      "remainingSec": 294,
-      "leftCnt": 1
-    },
-    {
-      "flowerId": 23032,
-      "name": "合欢花",
-      "growSec": 1240,
-      "growTime": "20:40",
+      "flowerId": 23024,
+      "name": "水仙花",
+      "growSec": 920,
+      "growTime": "15:20",
       "plots": 12,
-      "remainingSec": 457,
+      "remainingSec": 140,
       "leftCnt": 2
     },
     {
-      "flowerId": 23077,
-      "name": "迎春花",
-      "growSec": 1280,
-      "growTime": "21:20",
-      "plots": 8,
-      "remainingSec": 477,
+      "flowerId": 23022,
+      "name": "鹤望兰",
+      "growSec": 840,
+      "growTime": "14:00",
+      "plots": 12,
+      "remainingSec": 175,
+      "leftCnt": 1
+    },
+    {
+      "flowerId": 23069,
+      "name": "浅粉乒乓菊",
+      "growSec": 920,
+      "growTime": "15:20",
+      "plots": 12,
+      "remainingSec": 272,
       "leftCnt": 3
     },
     {
-      "flowerId": 23074,
-      "name": "薄藤铁线莲",
-      "growSec": 1120,
-      "growTime": "18:40",
+      "flowerId": 23020,
+      "name": "蓝绣球",
+      "growSec": 760,
+      "growTime": "12:40",
       "plots": 4,
-      "remainingSec": 539,
+      "remainingSec": 299,
       "leftCnt": 2
     },
     {
-      "flowerId": 23075,
-      "name": "香水百合",
-      "growSec": 1200,
-      "growTime": "20:00",
-      "plots": 8,
-      "remainingSec": 872,
-      "leftCnt": 1
-    },
-    {
-      "flowerId": 23072,
-      "name": "红鹤芋",
-      "growSec": 1080,
-      "growTime": "18:00",
-      "plots": 4,
-      "remainingSec": 1069,
-      "leftCnt": 1
-    },
-    {
-      "flowerId": 23076,
-      "name": "凤梨花",
-      "growSec": 1240,
-      "growTime": "20:40",
-      "plots": 8,
-      "remainingSec": 1144,
+      "flowerId": 23023,
+      "name": "金盏菊",
+      "growSec": 880,
+      "growTime": "14:40",
+      "plots": 16,
+      "remainingSec": 419,
       "leftCnt": 2
+    },
+    {
+      "flowerId": 23068,
+      "name": "明黄矮牵牛",
+      "growSec": 800,
+      "growTime": "13:20",
+      "plots": 4,
+      "remainingSec": 779,
+      "leftCnt": 2
+    },
+    {
+      "flowerId": 23070,
+      "name": "浅橘乒乓菊",
+      "growSec": 920,
+      "growTime": "15:20",
+      "plots": 4,
+      "remainingSec": 915,
+      "leftCnt": 3
     }
   ]
 }

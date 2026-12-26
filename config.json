@@ -13,13 +13,8 @@
     "garden": {
       "enabled": true,
       "mode": "stock",
-      "plant_under": 4100,
+      "plant_under": 4300,
       "layout": [
-        {
-          "quality": "普品",
-          "name": "蓝星眼琉璃草",
-          "plots": 32
-        },
         {
           "quality": "华品",
           "name": "琵琶弦韵",
@@ -54,11 +49,16 @@
           "quality": "",
           "name": "",
           "plots": 0
+        },
+        {
+          "quality": "",
+          "name": "",
+          "plots": 0
         }
       ],
       "default_mode": "empty",
-      "default_quality": "仙品",
-      "default_name": "花阶聆音",
+      "default_quality": "凡品",
+      "default_name": "铃兰",
       "water": true,
       "free_speedup": true
     },
@@ -74,18 +74,17 @@
       "num_min": 1
     },
     "residents": {
-      "enabled": false,
-      "order_max": 1000,
+      "enabled": true,
+      "order_max": 70,
       "types": [
         "satin",
         "decorate",
-        "team",
-        "normal"
+        "team"
       ]
     },
     "racks": {
       "enabled": true,
-      "rack_num": 13,
+      "rack_num": 12,
       "ad_on_mode": "low"
     },
     "pearls": {
@@ -95,7 +94,7 @@
       "draw_budget": 10000
     },
     "guild": {
-      "enabled": false,
+      "enabled": true,
       "interval": 60
     },
     "race": {
@@ -141,7 +140,7 @@
       "interval": 240,
       "plant": true,
       "orders": true,
-      "guild": false,
+      "guild": true,
       "rack": true,
       "daily": true,
       "biz": true,
@@ -162,7 +161,7 @@
       "gapMax": 12
     },
     "shareReward": {
-      "enabled": false,
+      "enabled": true,
       "maxPerRound": 2,
       "gapMin": 15,
       "gapMax": 20

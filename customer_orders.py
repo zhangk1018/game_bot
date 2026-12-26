@@ -13,9 +13,10 @@ import resident_orders
 
 # 顾客订单每日完成数：游戏「营业报告」(statisticsMgr) 里按天记录
 # orderCustomerFinishNum，含手动完成，是服务端权威数据。
-# 系统每日上限 350 单（服务端限制，接口里不单独下发）。
+# 服务端没有 350 的硬上限（实测当天已到 351 仍可继续），
+# 日上限完全按控制台「订单上限」配置执行，不再钳到 350。
 STATE_FILE = Path(__file__).resolve().parent / "customer_orders_state.json"
-CUSTOMER_DAILY_MAX = 350
+DEFAULT_DAILY_MAX = 350      # 配置为空时的默认日上限
 _LIMIT_LOGGED_DAY = ""
 _SNAP: dict = {}
 
@@ -54,14 +55,12 @@ def read_done(page) -> dict:
 
 
 def customer_limit(args) -> int:
-    """顾客单每日上限：取页面设置与系统上限的较小值"""
+    """顾客单每日上限：按控制台「订单上限」配置执行（未配置时用默认 350）"""
     try:
         cfg = int(getattr(args, "order_max", 0) or 0)
     except (TypeError, ValueError):
         cfg = 0
-    if cfg <= 0:
-        return CUSTOMER_DAILY_MAX
-    return min(cfg, CUSTOMER_DAILY_MAX)
+    return cfg if cfg > 0 else DEFAULT_DAILY_MAX
 
 
 def _update_snapshot(done: int, limit: int) -> dict:
@@ -151,6 +150,123 @@ CUSTOMER_REJECT_JS = """
 """
 
 CUSTOMER_REJECT_STATUS_JS = "() => window.__reject || null"
+
+# 到访 NPC / 订单 NPC 对账：orders 是服务端认的订单，visits 是客户端认领的到访 NPC，
+# nodes 是地图上真实挂着的节点（key 才是节点键，visits 里的 id 是 npcId，两者不等！）
+CUSTOMER_NPC_SYNC_JS = """
+() => {
+  const W = document.getElementById('game-iframe').contentWindow;
+  const G = W && W.G;
+  const mgr = G && G.orderNpcMgr, ctrl = G && G.orderCustomerCtrl;
+  if (!mgr || !ctrl) return { ok: false, reason: '订单接口未就绪' };
+  if (typeof mgr.getVisitNpcIds !== 'function') return { ok: false, reason: '缺少到访 NPC 接口' };
+  let visits = [], orders = [], nodes = [];
+  try { visits = (mgr.getVisitNpcIds() || []).map(Number).filter(n => n > 0); }
+  catch (e) { return { ok: false, reason: '读取到访 NPC 异常' }; }
+  try {
+    const map = (ctrl.d && ctrl.d.orderMap) || {};
+    orders = Object.keys(map).map(Number);
+  } catch (e) { return { ok: false, reason: '读取订单列表异常' }; }
+  try {
+    // key：npcMap/_npcDataMap 的键；npcId：配置里的 NPC 编号
+    // 订单 NPC 的 key 通常等于 npcId，到访 NPC 的 key 是 10044 这类内部编号
+    const dm = mgr._npcDataMap || {};
+    nodes = Object.keys(dm).map(k => {
+      const d = dm[k] || {};
+      return { key: Number(k) || 0, npcId: Number(d.npcId) || 0, isVisit: !!d.isVisit };
+    }).filter(n => n.key > 0);
+  } catch (e) { return { ok: false, reason: '读取 NPC 节点异常' }; }
+  return { ok: true, visits, orders, nodes };
+}
+"""
+
+# 移除残留节点：订单 NPC 走 _rmOrderNpcOnly（只删节点，不动 _visitNpcIds）；
+# 无主到访 NPC 走 removeNpc(key, false)（节点键不是 npcId，必须按键删）。
+CUSTOMER_NPC_RM_JS = """
+(items) => {
+  const W = document.getElementById('game-iframe').contentWindow;
+  const G = W && W.G;
+  const mgr = G && G.orderNpcMgr;
+  if (!mgr) return { ok: false, removed: [] };
+  const removed = [];
+  for (const it of (items || [])) {
+    const key = String(Number(it[0]) || 0), npcId = Number(it[1]) || 0;
+    const isVisit = !!it[2];
+    if (key === '0') continue;
+    try {
+      if (isVisit) {
+        if (typeof mgr.removeNpc === 'function') mgr.removeNpc(key, false);
+      } else {
+        if (typeof mgr._rmOrderNpcOnly === 'function') mgr._rmOrderNpcOnly(npcId || Number(key));
+      }
+      removed.push(key);
+    } catch (e) {}
+  }
+  return { ok: true, removed };
+}
+"""
+
+# 残留判定宽限：刚弹出、订单/到访数据还没推进到本地的 NPC 先不动
+NPC_STALE_GRACE_SEC = 30.0
+_npc_node_stale_since: dict[int, float] = {}
+
+
+def clean_stale_npcs(page) -> list:
+    """清理地图上已经没有归属的顾客 NPC 节点（残留小人）
+
+    两类残留：
+      1) 订单 NPC：orderMap 里已经没有这一单（交付/拒绝/服务端回收后客户端没销毁节点）
+      2) 无主到访 NPC：npcId 不在 _visitNpcIds 里，客户端已经不认领这个小人
+    每轮对账，连续 30 秒都没归属的才移除，避免误删刚弹出、数据还没同步的 NPC。
+    """
+    try:
+        st = page.evaluate(CUSTOMER_NPC_SYNC_JS) or {}
+    except Exception:
+        return []
+    if not st.get("ok"):
+        return []
+    orders = {int(n) for n in (st.get("orders") or [])}
+    visits = {int(n) for n in (st.get("visits") or [])}
+    nodes = st.get("nodes") or []
+    now = time.time()
+    live_keys = {int(n.get("key") or 0) for n in nodes}
+    for key in list(_npc_node_stale_since):
+        if key not in live_keys:
+            _npc_node_stale_since.pop(key, None)
+
+    stale = []
+    for n in nodes:
+        key = int(n.get("key") or 0)
+        npc = int(n.get("npcId") or 0)
+        if not key:
+            continue
+        if n.get("isVisit"):
+            orphan = npc not in visits      # 客户端已不认领这个到访 NPC
+        else:
+            orphan = npc not in orders      # 订单表已经没这一单
+        if not orphan:
+            _npc_node_stale_since.pop(key, None)
+            continue
+        since = _npc_node_stale_since.setdefault(key, now)
+        if now - since >= NPC_STALE_GRACE_SEC:
+            stale.append([key, npc, bool(n.get("isVisit"))])
+    if not stale:
+        return []
+
+    try:
+        res = page.evaluate(CUSTOMER_NPC_RM_JS, stale) or {}
+    except Exception:
+        return []
+    removed_keys = {int(k) for k in (res.get("removed") or [])}
+    for key in removed_keys:
+        _npc_node_stale_since.pop(key, None)
+    removed_order = [npc for key, npc, is_visit in stale if not is_visit and key in removed_keys]
+    removed_visit = [npc for key, npc, is_visit in stale if is_visit and key in removed_keys]
+    if removed_order:
+        core.log(f"顾客单：清理残留订单 NPC {removed_order}（订单已不存在）")
+    if removed_visit:
+        core.log(f"顾客单：清理无主到访 NPC {removed_visit}（客户端已不认领）")
+    return sorted(removed_keys)
 
 # 花艺数量为 1 的订单：拒绝后 NPC 会离开，避免一直占着订单位
 _reject_at: dict[int, float] = {}
@@ -262,7 +378,9 @@ async (args) => {
     await sleep(100);
   }
   if (gone) {
-    try { G.orderNpcMgr && G.orderNpcMgr._rmOrderNpcOnly(npcId); } catch (e) {}
+    // removeNpc(…, false) 会把 id 一并从 _visitNpcIds 里删掉；
+    // 只用 _rmOrderNpcOnly 的话节点消失了但 id 还留着，会变成「隐形残留」
+    try { G.orderNpcMgr && G.orderNpcMgr.removeNpc(npcId, false); } catch (e) {}
   }
   return { ok: true, artId: artId, num: need, crafted: crafted, gone: gone,
            diag: diag({ stockBefore: stockBefore }) };
@@ -363,6 +481,9 @@ def _reject_one(page, npc: int) -> tuple[bool, str]:
 def do_orders(page, args) -> int:
     """遍历当前所有顾客订单，走接口直接「制作交付」，全程不弹窗"""
     global _last_gen_try
+    # 先清掉没有订单的残留 NPC：小人会挡着新订单生成，达到每日上限后也要继续清
+    if not getattr(args, "dry_run", False) and not core.STOP:
+        clean_stale_npcs(page)
     # 今日完成数以游戏营业报告为准；主循环每轮已刷新，读不到时现取一次
     snap = last_snapshot() or write_snapshot(page, args)
     if not snap:
