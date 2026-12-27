@@ -59,6 +59,9 @@ DENY_TIMES: list[float] = []
 DENY_WINDOW = 60.0
 DENY_LIMIT = 12
 _ban_cache = {"at": 0.0, "text": ""}
+# 风控锁号：置真后进程收尾要关闭浏览器。锁号期间残留页面会自己重试登录/请求，
+# 把服务端「请于 xx 后重试」的时间越刷越长。
+RISK_LOCKED = False
 
 # ---- 健康监控 / 僵死检测 ----
 STALL_WARN = float(os.environ.get("GAME_BOT_STALL_WARN_SEC", 300))       # 主循环无推进告警
@@ -713,13 +716,36 @@ def check_ban(page, force: bool = False) -> str:
     return text
 
 
+def note_ban(text: str, kind: str = "") -> None:
+    """命中游戏内「数据异常 / 第三方工具」提示：落盘 ban_state、立即停机并标记收尾关浏览器。
+
+    只在第一次命中时写盘：重复命中不再刷新 ban_state 时间，避免把 watchdog 的
+    冷却/人工确认标记一直往后推。
+    """
+    global STOP, RISK_LOCKED
+    if RISK_LOCKED:
+        STOP = True
+        return
+    RISK_LOCKED = True
+    try:
+        LOG_DIR.mkdir(exist_ok=True)
+        with open(LOG_DIR / "ban_state.json", "w", encoding="utf-8") as f:
+            json.dump({"at": time.strftime("%Y-%m-%d %H:%M:%S"), "text": text}, f,
+                      ensure_ascii=False)
+    except OSError:
+        pass
+    log(f"[风控] 检测到异常提示：{text}" + (f"（{kind}）" if kind else "")
+        + " —— 立即停止挂机并关闭浏览器，请人工确认账号状态", mod="风控")
+    STOP = True
+
+
 def note_denied(kind: str = "") -> bool:
     """记录一次「服务端拒绝」；60 秒内累计过密说明已被限流/风控，立即停机。
 
     典型拒绝：code=5000、任务列表读取失败、地块操作状态未变化。
     任何一次成功写请求都会通过 note_rqst(True) 清空计数，正常业务失败不会误判。
     """
-    global STOP
+    global STOP, RISK_LOCKED
     now = time.time()
     DENY_TIMES.append(now)
     while DENY_TIMES and now - DENY_TIMES[0] > DENY_WINDOW:
@@ -727,6 +753,7 @@ def note_denied(kind: str = "") -> bool:
     if len(DENY_TIMES) < DENY_LIMIT or STOP:
         return False
     text = f"60 秒内服务端拒绝 {len(DENY_TIMES)} 次（最近：{kind or '未知'}）"
+    RISK_LOCKED = True
     try:
         LOG_DIR.mkdir(exist_ok=True)
         with open(LOG_DIR / "ban_state.json", "w", encoding="utf-8") as f:
@@ -734,7 +761,7 @@ def note_denied(kind: str = "") -> bool:
                       f, ensure_ascii=False)
     except OSError:
         pass
-    log(f"[风控] {text} —— 立即停止挂机，避免继续请求刷新账号限制时间", mod="风控")
+    log(f"[风控] {text} —— 立即停止挂机并关闭浏览器，避免继续请求刷新账号限制时间", mod="风控")
     STOP = True
     return True
 
@@ -746,10 +773,11 @@ def risk_stop(kind: str = "") -> None:
     顾客单制作 5000 与锁号同一秒。写请求被拒后再发请求只会加重判定，
     所以这里不等累计次数，一次就停。
     """
-    global STOP
+    global STOP, RISK_LOCKED
     if STOP:
         return
     text = f"写请求被服务端拒绝（{kind or '未知'}，code=5000），立即停机避免锁号"
+    RISK_LOCKED = True
     try:
         LOG_DIR.mkdir(exist_ok=True)
         with open(LOG_DIR / "ban_state.json", "w", encoding="utf-8") as f:
@@ -757,7 +785,7 @@ def risk_stop(kind: str = "") -> None:
                       f, ensure_ascii=False)
     except OSError:
         pass
-    log(f"[风控] {text} —— 请人工确认账号状态后再启动", mod="风控")
+    log(f"[风控] {text} —— 立即停止挂机并关闭浏览器，请人工确认账号状态后再启动", mod="风控")
     STOP = True
 
 

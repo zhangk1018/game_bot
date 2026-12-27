@@ -13,17 +13,17 @@
     "garden": {
       "enabled": true,
       "mode": "stock",
-      "plant_under": 4300,
+      "plant_under": 4250,
       "layout": [
         {
-          "quality": "华品",
-          "name": "琵琶弦韵",
+          "quality": "珍品",
+          "name": "云锦芍药",
           "plots": 32
         },
         {
-          "quality": "",
-          "name": "",
-          "plots": 0
+          "quality": "珍品",
+          "name": "胭脂芍药",
+          "plots": 32
         },
         {
           "quality": "",
@@ -56,9 +56,9 @@
           "plots": 0
         }
       ],
-      "default_mode": "empty",
-      "default_quality": "凡品",
-      "default_name": "铃兰",
+      "default_mode": "flower",
+      "default_quality": "华品",
+      "default_name": "琵琶弦韵",
       "water": true,
       "free_speedup": true
     },

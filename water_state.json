@@ -1,25 +1,25 @@
 {
-  "updated_at": "2026-12-26 18:59:25",
-  "water": 3,
+  "updated_at": "2026-12-27 20:18:07",
+  "water": 28,
   "cap": 65,
   "dry": 0,
-  "buckets": 7,
+  "buckets": 5,
   "bucket_max": 8,
-  "bucket_today": 35,
+  "bucket_today": 55,
   "bucket_day_cap": 60,
-  "bucket_next_cd": 24,
+  "bucket_next_cd": 30,
   "store": 0,
   "store_max": 20,
   "adv_list": [
-    8,
-    15,
+    2,
+    4,
+    14,
     28,
-    29,
     30,
-    40
+    36
   ],
   "ad_open": false,
-  "share_cnt": 5,
+  "share_cnt": 6,
   "ad_limit": 6,
   "free_periods": [
     [

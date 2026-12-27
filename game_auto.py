@@ -493,6 +493,7 @@ def main() -> int:
     boot_since = 0.0  # 进入当前加载阶段的时间（阶段推进就重置）
     boot_reloads = 0  # 本次卡死已重载页面的次数
     startup_synced = bool(args.dry_run)   # 启动后基础数据只同步一次（dry-run 不写状态）
+    risk_marker_cleared = False           # 本次进程是否已确认账号恢复并清掉风控标记
     midnight_day = time.strftime("%Y-%m-%d")   # 零点后重启一次 Chrome，记录已处理的日期
     late_day_done = ""                          # 23:58 日终检查（福利宝箱/收水桶）已处理的日期
     night_state = None                          # 夜间低写入开关的上一次状态（用于只在切换时打日志）
@@ -583,15 +584,7 @@ def main() -> int:
                 # 风控自检：出现「数据异常 / 第三方工具」提示立即停机，避免继续撞接口
                 ban = core.check_ban(page)
                 if ban:
-                    core.log(f"[风控] 检测到异常提示：{ban} —— 立即停止挂机，"
-                             f"避免继续触发判定，请人工确认账号状态", mod="风控")
-                    try:
-                        with open(core.LOG_DIR / "ban_state.json", "w", encoding="utf-8") as f:
-                            json.dump({"at": time.strftime("%Y-%m-%d %H:%M:%S"), "text": ban}, f,
-                                      ensure_ascii=False)
-                    except Exception:
-                        pass
-                    core.STOP = True
+                    core.note_ban(ban, "主循环")
                     break
                 # iframe 和引擎都在、但没有 G：游戏主逻辑没初始化（开机冷启动常见）。
                 # 这种状态界面永远出不来，只能重载页面，所以给它一个独立的超时。
@@ -952,6 +945,20 @@ def main() -> int:
                                 core.log(f"巧手烹糕失败：{e!r}", mod="巧手烹糕")
                 if acted:
                     core.log(f"本轮执行 {acted} 个动作")
+                # 基础数据同步成功且完整跑完一轮：说明账号已恢复，清掉风控标记，
+                # 让守护脚本恢复正常自动拉起（自动重试也靠这个判断「重试成功」）
+                if (not risk_marker_cleared and startup_synced
+                        and not core.STOP and not core.RISK_LOCKED):
+                    risk_marker_cleared = True
+                    removed = False
+                    for _name in ("ban_state.json", "risk_retry.state", "risk_retry.done"):
+                        try:
+                            (core.LOG_DIR / _name).unlink()
+                            removed = True
+                        except OSError:
+                            pass
+                    if removed:
+                        core.log("账号运行正常，已清除风控标记（守护脚本恢复自动拉起）", mod="风控")
                 fails = 0
                 # 记录离开主场景的起点：游戏重新加载往往要十几分钟，频繁重载只会
                 # 把加载进度反复清零，所以场景缺失时优先等待，不轻易整页重载
@@ -1129,6 +1136,11 @@ def main() -> int:
             pass
         # connect_over_cdp 下 browser.close() 会连带关掉用户的 Chrome，这里只停 playwright
         sess.reset()
+        if core.RISK_LOCKED:
+            # 锁号后必须关掉浏览器：残留页面会自己重试登录/请求，把服务端锁定时间越刷越长
+            core.kill_chrome()
+            core.log("风控停机：已关闭游戏浏览器；人工确认账号可正常登录后删除 "
+                     "logs/ban_state.json 再启动", mod="风控")
         core.log("已停止")
     return 0
 

@@ -226,21 +226,52 @@ start() {
     cat > "$LOOP" <<EOF
 #!/bin/sh
 BAN="$DIR/logs/ban_state.json"
-while true; do
-    # 风控记录 30 分钟内不自动重启：反复进游戏会不断刷新服务端锁定时间
-    if [ -f "\$BAN" ]; then
-        now=\$(date +%s)
-        mt=\$(stat -f %m "\$BAN" 2>/dev/null || echo 0)
-        age=\$((now - mt))
-        if [ "\$age" -lt 1800 ]; then
-            printf '[%s] 风控冷却中（ban_state %s 秒前），跳过重启\n' "\$(date '+%Y-%m-%d %H:%M:%S')" "\$age" >> "$WATCHDOG_LOG"
-            sleep 30
-            continue
-        fi
-    fi
+STATE="$DIR/logs/risk_retry.state"
+DONE="$DIR/logs/risk_retry.done"
+GAP=600
+say() { printf '[%s] %s\n' "\$(date '+%Y-%m-%d %H:%M:%S')" "\$*" >> "$WATCHDOG_LOG"; }
+run_bot() {
     ${CAFFEINATE:+$CAFFEINATE }"$PY" "$DIR/game_auto.py" $INTERVAL_OPT $CFG_OPTS $FEAT_OPTS
     code=\$?
-    printf '[%s] game_auto exit code=%s\n' "\$(date '+%Y-%m-%d %H:%M:%S')" "\$code" >> "$WATCHDOG_LOG"
+    say "game_auto exit code=\$code"
+}
+while true; do
+    if [ -f "\$BAN" ]; then
+        # 风控锁号：锁定后 10 / 20 / 30 分钟各自动重试一次；三次都再被锁就彻底静默，
+        # 等人工确认账号后删除 ban_state.json 再处理
+        if [ ! -f "\$STATE" ]; then
+            now=\$(date +%s)
+            mt=\$(stat -f %m "\$BAN" 2>/dev/null || echo "\$now")
+            printf 'ban_at=%s\nattempts=0\nlast_attempt=0\n' "\$mt" > "\$STATE"
+        fi
+        . "\$STATE"
+        if [ "\$attempts" -ge 3 ]; then
+            if [ ! -f "\$DONE" ]; then
+                say "风控自动重试三次均失败，已静默，等待人工处理（确认账号后删除 \$BAN 并重新启动）"
+                touch "\$DONE"
+            fi
+            sleep 3600
+            continue
+        fi
+        due=\$((ban_at + GAP * (attempts + 1)))
+        if [ "\$attempts" -gt 0 ] && [ "\$due" -lt \$((last_attempt + GAP)) ]; then
+            due=\$((last_attempt + GAP))
+        fi
+        now=\$(date +%s)
+        if [ "\$now" -lt "\$due" ]; then
+            left=\$((due - now)); [ "\$left" -gt 30 ] && left=30
+            sleep "\$left"
+            continue
+        fi
+        attempts=\$((attempts + 1))
+        printf 'ban_at=%s\nattempts=%s\nlast_attempt=%s\n' "\$ban_at" "\$attempts" "\$(date +%s)" > "\$STATE"
+        say "风控自动重试第 \$attempts 次（距锁定 \$(( (now - ban_at) / 60 )) 分钟）"
+        run_bot
+        sleep 10
+        continue
+    fi
+    rm -f "\$STATE" "\$DONE"
+    run_bot
     sleep 10
 done
 EOF
@@ -264,13 +295,11 @@ os.execvp("/bin/sh", ["sh", sys.argv[2]])
         return 1
     fi
     pid=$(cat "$PIDFILE")
-    # 风控冷却期内守护脚本不会立刻拉起 python，这是预期行为，不能当成启动失败
+    # 风控锁号期间守护脚本按 10/20/30 分钟自动重试，不能当成启动失败
     if [ -f "$DIR/logs/ban_state.json" ]; then
-        age=$(( $(date +%s) - $(stat -f %m "$DIR/logs/ban_state.json" 2>/dev/null || date +%s) ))
-        if [ "$age" -lt 1800 ]; then
-            echo "风控冷却中（ban_state ${age} 秒前），守护进程已启动，约 $((1800 - age)) 秒后自动拉起挂机"
-            return 0
-        fi
+        echo "风控锁定中：守护进程将按锁定后 10/20/30 分钟各自动重试一次，"
+        echo "三次均失败则静默等待人工处理（确认账号后删除 $DIR/logs/ban_state.json）"
+        return 0
     fi
     # 守护进程活着不代表 python 起来了（如被单实例锁挡住会秒退），再确认一次
     i=0

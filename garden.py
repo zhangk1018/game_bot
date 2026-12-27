@@ -1603,8 +1603,7 @@ def harvest(page, lands, args) -> tuple[int, int, int]:
         # 长循环里也要能第一时间发现「数据异常」弹窗，而不是等整轮跑完
         ban = core.check_ban(page)
         if ban:
-            core.log(f"[风控] 检测到异常提示：{ban}，停止收获", mod="风控")
-            core.STOP = True
+            core.note_ban(ban, "收获循环")
             break
         attempts += 1
         _HARVEST_NAMES.append(x["name"])

@@ -1,33 +1,33 @@
 {
   "source": "世界",
   "hire_cap": 3,
-  "hire_item": 440,
-  "can_recv": 2638,
+  "hire_item": 459,
+  "can_recv": 3215,
   "places": [
     {
       "place_id": 1,
       "state": "劳动中",
-      "labor_uid": 30882915100646,
-      "name": "s646.秦悦珊",
-      "lvl": 36,
-      "labor_end_at": 1798286014963,
-      "labor_left": 7004,
-      "next_at": 1798279175947,
-      "can_recv": 921,
-      "remain": 234,
-      "total": 240,
-      "make_num": 6
+      "labor_uid": 1297582100053,
+      "name": "s53.史如冬",
+      "lvl": 23,
+      "labor_end_at": 1798380600037,
+      "labor_left": 7009,
+      "next_at": 1798373760439,
+      "can_recv": 1125,
+      "remain": 195,
+      "total": 200,
+      "make_num": 5
     },
     {
       "place_id": 2,
       "state": "劳动中",
-      "labor_uid": 37689575100703,
-      "name": "s703.丘美娟",
-      "lvl": 39,
-      "labor_end_at": 1798286024844,
-      "labor_left": 7014,
-      "next_at": 1798279184948,
-      "can_recv": 919,
+      "labor_uid": 5977223100248,
+      "name": "s248.南宫访乔",
+      "lvl": 21,
+      "labor_end_at": 1798380603398,
+      "labor_left": 7012,
+      "next_at": 1798373763439,
+      "can_recv": 965,
       "remain": 195,
       "total": 200,
       "make_num": 5
@@ -35,16 +35,16 @@
     {
       "place_id": 3,
       "state": "劳动中",
-      "labor_uid": 15281931100507,
-      "name": "s507.澹台语芙",
-      "lvl": 39,
-      "labor_end_at": 1798286026042,
-      "labor_left": 7015,
-      "next_at": 1798279186948,
-      "can_recv": 798,
-      "remain": 117,
-      "total": 120,
-      "make_num": 3
+      "labor_uid": 6092684100261,
+      "name": "花艺师",
+      "lvl": 14,
+      "labor_end_at": 1798380604813,
+      "labor_left": 7014,
+      "next_at": 1798373765439,
+      "can_recv": 1125,
+      "remain": 195,
+      "total": 200,
+      "make_num": 5
     },
     {
       "place_id": 4,
@@ -61,5 +61,5 @@
       "make_num": 0
     }
   ],
-  "updated_at": "2026-12-26 17:56:50"
+  "updated_at": "2026-12-27 20:13:10"
 }

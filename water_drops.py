@@ -349,12 +349,29 @@ def write_snapshot(page, dry: int = 0, note: str = "") -> dict:
     return data
 
 
+# 收桶限速：连点水桶最容易被判「第三方工具」，强制 1 秒 1 个
+BUCKET_MIN_GAP = 1.0
+
+
+def _throttle_bucket(page, last_click: float) -> float:
+    """点桶前调用：不足 1 秒则补足，返回本次点击时间"""
+    gap = BUCKET_MIN_GAP - (time.time() - last_click)
+    if gap > 0:
+        page.wait_for_timeout(int(gap * 1000))
+    return time.time()
+
+
 def _wait_bucket(page, water_before: int, buckets_before: int, timeout: float = 12.0) -> dict:
     """等一次收桶结算：出现广告框立即返回；否则等 pending 归零且水量/桶数有变化"""
     end = time.time() + timeout
     st = {}
     while time.time() < end and not core.STOP:
         page.wait_for_timeout(400)
+        ban = core.check_ban(page)
+        if ban:
+            # 锁号后 pendingClicks 永远不会结算，继续等只会让游戏自己重试刷新锁定时间
+            core.note_ban(ban, "收水桶")
+            return _state(page)
         st = _state(page)
         if not st.get("ok"):
             continue
@@ -426,6 +443,7 @@ def ensure_water(page, dry: int, args=None) -> dict:
 
     core.log(f"取水：需要 {need} 滴（缺水 {dry} 块，当前水滴 {water}），开始收取水桶…")
     clicks = 0
+    last_click = 0.0
     limit_note = ""
     pending_since = 0.0             # pendingClicks 迟迟不归零 = 点击回包丢了
     deadline = time.time() + 300    # 单次收桶总时长上限，避免卡死整轮主循环
@@ -433,6 +451,11 @@ def ensure_water(page, dry: int, args=None) -> dict:
         if time.time() > deadline:
             limit_note = "收桶超时"
             core.log("取水：收桶超过 5 分钟仍未完成，本轮中止（剩余缺口下轮再补）")
+            break
+        ban = core.check_ban(page)
+        if ban:
+            core.note_ban(ban, "取水")
+            limit_note = "风控停机"
             break
         st = _state(page)
         if not st.get("ok"):
@@ -466,6 +489,7 @@ def ensure_water(page, dry: int, args=None) -> dict:
 
         water_before = water
         buckets_before = int(st.get("buckets", 0))
+        last_click = _throttle_bucket(page, last_click)
         r = page.evaluate(BUCKET_CLICK_JS) or {}
         if not r.get("ok"):
             if r.get("reason") == "busy":
@@ -531,6 +555,7 @@ def collect_buckets(page, args=None) -> dict:
     core.log(f"手动收桶：开始收取地图水桶（当前 {st.get('water')}/{st.get('cap')}，"
              f"地图 {st.get('buckets')} 个）")
     clicks = 0
+    last_click = 0.0
     limit_note = ""
     pending_since = 0.0
     deadline = time.time() + 300
@@ -538,6 +563,11 @@ def collect_buckets(page, args=None) -> dict:
         if time.time() > deadline:
             limit_note = "收桶超时"
             core.log("手动收桶：收桶超过 5 分钟仍未完成，本轮中止")
+            break
+        ban = core.check_ban(page)
+        if ban:
+            core.note_ban(ban, "手动收桶")
+            limit_note = "风控停机"
             break
         st = _state(page)
         if not st.get("ok"):
@@ -566,6 +596,7 @@ def collect_buckets(page, args=None) -> dict:
 
         water_before = int(st.get("water", 0))
         buckets_before = int(st.get("buckets", 0))
+        last_click = _throttle_bucket(page, last_click)
         r = page.evaluate(BUCKET_CLICK_JS) or {}
         if not r.get("ok"):
             if r.get("reason") == "busy":

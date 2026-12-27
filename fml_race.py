@@ -999,8 +999,7 @@ def do_race(page, args) -> int:
 
     ban = core.check_ban(page)
     if ban:
-        core.log(f"  [风控] 检测到异常提示：{ban} —— 立即停止挂机", mod="风控")
-        core.STOP = True
+        core.note_ban(ban, "公会竞赛")
         return 0
     data = page.evaluate(RACE_TASKS_JS, 8000) or {}
     if not data.get("ok"):
