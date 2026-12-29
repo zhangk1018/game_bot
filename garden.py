@@ -79,6 +79,8 @@ _STOCK_PLAN_LOGGED = False
 _RESERVE_EMPTY_LOGGED = False
 # 「没有空地」只在缺地状态开始时提示一次，避免每个品种每轮重复刷屏
 _LAYOUT_SHORTAGE_LOGGED = False
+# 零散空地（连续不足 4 块）不种植；数量变化时才提示一次，避免每轮刷屏
+_SCATTER_EMPTY_LOGGED = -1
 
 LAND_GROUP = (
     "Canvas/root/safeRoot/uiStage/contentSceneShell/PHomeScene/"
@@ -672,6 +674,30 @@ def land_no(land: dict) -> int:
         return int(digits)
     except ValueError:
         return 0
+
+
+def empty_units(lands: list[dict], unit: int = 4) -> list[list[dict]]:
+    """把空地按地号切成「连续 unit 块」的种植单元。
+
+    规则：每个品种的种植地块数必须是 4 的倍数，且每次种的 4 块必须地号连续
+    （经游戏节点坐标核实，land N~N+3 正好是同一排的 4 块）。
+    只返回完整单元；连续空地不足 4 块的部分本轮不种，等相邻地块空出来凑整，
+    避免东种一块西种一块。返回的每个单元内部已按地号升序。
+    """
+    units: list[list[dict]] = []
+    run: list[dict] = []
+    prev = None
+    for x in sorted(lands, key=land_no):
+        n = land_no(x)
+        if prev is not None and n == prev + 1:
+            run.append(x)
+        else:
+            run = [x]
+        prev = n
+        if len(run) == unit:
+            units.append(run)
+            run = []
+    return units
 
 
 READ_LANDS_JS = """
@@ -1775,7 +1801,7 @@ def run(page, args) -> tuple[int, int, int, bool]:
     「收获尝试数/生效数」用于上层判断游戏会话是否挂死；其它功能模块由入口统一调度。
     """
     global _RACE_DEMAND_SIG, _RACE_COVERED_SIG, _STOCK_PLAN_LOGGED, _RESERVE_EMPTY_LOGGED, _due_at
-    global _LAYOUT_SHORTAGE_LOGGED, _harvest_due_at
+    global _LAYOUT_SHORTAGE_LOGGED, _SCATTER_EMPTY_LOGGED, _harvest_due_at
     data = read_lands(page)
     if not data.get("ok") and data.get("away"):
         # 用户在别的页面浏览：安静让路；只有鲜花该处理时才切回主场景
@@ -1866,16 +1892,26 @@ def run(page, args) -> tuple[int, int, int, bool]:
     attempts += h_attempts
     touched += h_touched
 
-    # 2) 补种空地：按花 id 分组后批量提交，零头逐块
+    # 2) 补种空地：按花 id 分组后批量提交；只种连续的 4 连块，零散空地留待下一轮凑整
     #    先等本轮收获的地块状态落定，否则低号地块会因推送延迟被跳过、后面的地先种（顺序错乱）
     data = read_settled_lands(page, _HARVEST_NAMES)
     if data.get("ok"):
         groups: dict[int, list[str]] = {}
-        # 空地按地号升序分配：游戏节点顺序是 land31→land0→land63→land32，
-        # 同一批会跨地图两端，种出来东一块西一块；按地号排则是连续的一片
-        empty = sorted([x for x in data["lands"] if x["state"] == 0 and not x["busy"]],
-                       key=land_no)
-        # 竞赛、布局登记、缺省花补种共用这个顺序
+        # 空地按地号切成「连续 4 块」的种植单元：游戏节点顺序是 land31→land0→land63→land32，
+        # 直接按节点顺序会跨地图两端；即使按地号排序，零散的空洞也会让一批 4 块散在地图各处。
+        # 只种完整的 4 连块，零散空地留给下一轮凑整，保证每批 4 块连续。
+        units = empty_units([x for x in data["lands"] if x["state"] == 0 and not x["busy"]])
+
+        def take_units(want: int) -> list[dict]:
+            """取若干个完整 4 连块（want 会向下取到 4 的倍数），返回地块列表"""
+            k = min(len(units), max(0, int(want) // 4))
+            take = [x for u in units[:k] for x in u]
+            del units[:k]
+            return take
+
+        def free_plots() -> int:
+            return sum(len(u) for u in units)
+        # 竞赛、布局登记、缺省花补种共用这套单元
 
         # 地里已有同品种的地块（缺水/生长/成熟都算），两处补种都要扣掉它们将来的产量
         growing: dict[int, int] = {}
@@ -1885,8 +1921,6 @@ def run(page, args) -> tuple[int, int, int, bool]:
                 growing[fid0] = growing.get(fid0, 0) + 1
         # 本轮已经分配出去的空地（竞赛优先种的那部分）
         planned: dict[int, int] = {}
-        # 竞赛优先占用的地块 → 花 id；赛后按常规规则重新分配
-        race_plan: dict[str, int] = {}
         demand = fml_race.plant_demand() if getattr(args, "race", False) else {}
         # 本轮实际提交过收获的花 id：只要收过竞赛鲜花，就要立刻重拉服务端进度，
         # 否则缓存的缺口还是收花前的旧值，会照着旧缺口多种一批（实测多种 12 块）
@@ -1940,31 +1974,26 @@ def run(page, args) -> tuple[int, int, int, bool]:
                 _RACE_DEMAND_SIG = sig
                 if todo:
                     lack = sum(x[5] for x in todo)
-                    extra = ("；当前没有空地，等收获后再补" if not empty
-                             else "，优先安排空地补种")
+                    extra = ("；当前没有连续 4 块的空地，等收获后再补" if not units
+                             else "，优先安排连续 4 块的空地补种")
                     core.log(f"竞赛优先：{len(demand)} 个鲜花种植任务（共需 {sum(demand.values())} 朵），"
                              f"{len(todo)} 个需补种（还缺 {lack} 朵）{extra}", mod="公会竞赛")
             for fid, need, existing, existing_output, per, left_need in todo:
                 # 规则：补种地块数 = (竞赛要求数量 - 地里可产出数量) / 每块产量，向上取整；
                 # 游戏必须 4 块一组种，所以再向上取 4 的倍数
                 want = round4((left_need + per - 1) // per)
-                take_n = min(len(empty), want)
-                take_n -= take_n % 4
-                take = empty[:take_n]
-                del empty[:take_n]
+                take = take_units(want)
                 groups.setdefault(fid, []).extend(x["name"] for x in take)
                 for x in take:
-                    name = x["name"]
-                    race_plan[name] = fid
-                    _race_lands.setdefault(name, fid)
+                    _race_lands.setdefault(x["name"], fid)
                 planned[fid] = planned.get(fid, 0) + len(take)
                 core.log(f"竞赛优先种植：花 {fid}（要求还差 {need} 朵，地里已有 {existing} 块"
                          f"剩余可产 {existing_output} 朵，还缺 {left_need} 朵，新种每块约 {per} 朵）"
                          f"→ 种 {len(take)}/{want} 块（预计新增 {len(take) * per} 朵）",
                          mod="公会竞赛")
                 if len(take) < want:
-                    core.log(f"竞赛种植：空地不足，还差 {want - len(take)} 块，等下一轮收获后再补",
-                             mod="公会竞赛")
+                    core.log(f"竞赛种植：连续 4 块的空地不足，还差 {want - len(take)} 块，"
+                             f"等下一轮收获后再补", mod="公会竞赛")
             # 不要每轮刷屏：同一组缺口只提示一次「为什么不种」
             if covered and sig != _RACE_COVERED_SIG:
                 _RACE_COVERED_SIG = sig
@@ -2015,9 +2044,9 @@ def run(page, args) -> tuple[int, int, int, bool]:
                     key = q or "未知品质"
                     by_q[key] = by_q.get(key, 0) + need_plots
                     alloc_sum += round4(need_plots)
-                free_n = len(empty)
+                free_n = free_plots()
                 txt = "、".join(f"{k} {v} 块" for k, v in by_q.items())
-                gap = f"，空地还差 {alloc_sum - free_n} 块留待后续" if alloc_sum > free_n else ""
+                gap = f"，连续 4 块的空地还差 {alloc_sum - free_n} 块留待后续" if alloc_sum > free_n else ""
                 core.log(f"补库存计划：{txt}（共需 {alloc_sum} 块，当前空地 {free_n} 块{gap}；"
                          f"按成熟时间从短到长依次补）")
                 _STOCK_PLAN_LOGGED = True
@@ -2026,10 +2055,8 @@ def run(page, args) -> tuple[int, int, int, bool]:
                 alloc = round4(need_plots)        # 需 25 块按 28 块种（4 的倍数）
                 if alloc <= 0:
                     continue                      # 不足 4 块的余数留到以后凑整
-                take_n = min(len(empty), alloc)
-                take_n -= take_n % 4
-                take = empty[:take_n]
-                del empty[:take_n]
+                take = take_units(alloc)
+                take_n = len(take)
                 if not take_n:
                     continue
                 groups.setdefault(fid, []).extend(x["name"] for x in take)
@@ -2059,10 +2086,7 @@ def run(page, args) -> tuple[int, int, int, bool]:
                 need = round4(want) - already      # 目标也按 4 的倍数种
                 if need <= 0:
                     continue
-                take_n = min(len(empty), need)
-                take_n -= take_n % 4
-                take = empty[:take_n]
-                del empty[:take_n]
+                take = take_units(need)
                 if take:
                     groups.setdefault(fid, []).extend(x["name"] for x in take)
                     planned[fid] = planned.get(fid, 0) + len(take)
@@ -2075,10 +2099,10 @@ def run(page, args) -> tuple[int, int, int, bool]:
             if shortage:
                 if not _LAYOUT_SHORTAGE_LOGGED:
                     _LAYOUT_SHORTAGE_LOGGED = True
-                    if not empty:
-                        core.log("布局登记：目前没有空地，等下一轮地块空出来再继续")
+                    if not units:
+                        core.log("布局登记：目前没有连续 4 块的空地，等下一轮地块空出来再继续")
                     else:
-                        core.log(f"布局登记：空地不足（还差 {shortage} 块），下一轮继续")
+                        core.log(f"布局登记：连续 4 块的完整空地不足（还差 {shortage} 块），下一轮继续")
             else:
                 _LAYOUT_SHORTAGE_LOGGED = False
 
@@ -2086,19 +2110,17 @@ def run(page, args) -> tuple[int, int, int, bool]:
         plant_mode = (getattr(args, "plant_mode", "") or
                       ("stock" if getattr(args, "plant_under", 0) > 0 else "layout"))
         default_mode = getattr(args, "default_mode", "flower") or "flower"
-        if empty and plant_mode == "stock":
+        if units and plant_mode == "stock":
             if default_mode == "flower" and fallback_fid:
-                groups.setdefault(fallback_fid, []).extend(x["name"] for x in empty)
-                core.log(f"缺省花：剩余 {len(empty)} 块空地一次补种（花 {fallback_fid}）")
+                take = take_units(free_plots())
+                if take:
+                    groups.setdefault(fallback_fid, []).extend(x["name"] for x in take)
+                    core.log(f"缺省花：剩余 {len(take)} 块空地按连续 4 块补种（花 {fallback_fid}）")
             elif default_mode == "flower":
-                core.log(f"剩余空地 {len(empty)} 块：未指定缺省花，跳过补种")
+                core.log(f"剩余连续 4 块的空地 {free_plots()} 块：未指定缺省花，跳过补种")
             elif not _RESERVE_EMPTY_LOGGED:
                 _RESERVE_EMPTY_LOGGED = True
-                core.log(f"缺省花设置：保留空地，本轮 {len(empty)} 块空地不种植")
-
-        # 本轮每块空地的目标品种：批量失败或不足 batch_min 的地块逐块补种时必须沿用，
-        # 不能用缺省花兜底，否则某个品种没补齐就先混进了缺省花
-        plan_fid = {name: fid for fid, names in groups.items() for name in names}
+                core.log(f"缺省花设置：保留空地，本轮 {free_plots()} 块空地不种植")
 
         lands_by_name = {x["name"]: x for x in (data.get("lands") or [])}
         for fid, names in groups.items():
@@ -2123,53 +2145,30 @@ def run(page, args) -> tuple[int, int, int, bool]:
                     pending = [n for n in names if n in empty_all]
                     done_n = len(names) - len(pending)
                 else:
-                    core.log(f"批量种植提交失败（{st.get('reason')}），改为逐块")
+                    core.log(f"批量种植提交失败（{st.get('reason')}），留待下一轮凑整再种")
             acted += done_n
             if done_n:
                 core.note_rqst(True)   # 种植有回包，清掉连续无回包计数
             else:
                 core.note_denied("批量种植未生效")
             core.log(f"批量种植生效 {done_n}/{len(names)}（花 {fid}，地号 {span}）"
-                     + (f"，{len(pending)} 块留待逐块补种" if pending else ""))
+                     + (f"，{len(pending)} 块留待下一轮凑整" if pending else ""))
 
-        data = read_lands(page)
-        planted = 0          # 单独的计数：不能因为本轮收获动作多就跳过补种
-        plant_fails = 0      # 连续被服务端拒绝的次数：达到 3 次立即收手
-        # 逐块补种保持游戏地块节点顺序（与收获顺序一致），保证动作顺序与分配顺序一致
-        for x in (data.get("lands") or []):
-            if planted >= args.max_actions or core.STOP:
-                break
-            if x["state"] != 0 or x["busy"]:
-                continue
-            if x["name"] in race_plan:
-                fid = race_plan[x["name"]]      # 竞赛地块按竞赛花补种
-            elif x["name"] in plan_fid:
-                fid = plan_fid[x["name"]]
-            else:
-                # 本轮计划之外的空地（多为之前还在等回包、现在才变空闲）：
-                # 单块不种，等下一轮凑成 4 块一组再统一安排
-                continue
-            if not fid:
-                continue
-            ok, info = act(page, x["name"], OP_PLANT, fid, wait=2.2)
-            if ok:
-                plant_fails = 0
-                acted += 1
-                planted += 1
-            else:
-                core.log(f"种植 {x['name']}（花 {fid}）失败：{info.get('reason')}")
-                plant_fails += 1
-                if plant_fails >= 3:
-                    core.log(f"连续 {plant_fails} 块补种被服务端拒绝，停止本轮（可能已被限流）")
-                    break
-            time.sleep(bid(x))
-
-        # 兜底校验：确认这轮真的没有漏种
-        if groups:
-            left_empty = [x["name"] for x in (read_lands(page).get("lands") or [])
-                          if x["state"] == 0 and x["name"] not in race_plan]
+        # 剩余空地按规则处理：有完整 4 连块但没有种植需求时先留着；
+        # 连续不足 4 块的零散空地本轮不种，不再逐块补种。数量变化时提示一次，避免刷屏
+        empty_lands = [x for x in (read_lands(page).get("lands") or [])
+                       if x["state"] == 0 and not x["busy"]]
+        left_empty = [x["name"] for x in empty_lands]
+        if len(left_empty) != _SCATTER_EMPTY_LOGGED:
+            _SCATTER_EMPTY_LOGGED = len(left_empty)
             if left_empty:
-                core.log(f"仍有 {len(left_empty)} 块空地未种上（{', '.join(left_empty[:5])}），下一轮继续")
+                left_units = empty_units(empty_lands)
+                if left_units:
+                    core.log(f"剩余 {len(left_empty)} 块空地未种：可组成 {len(left_units)} 个连续 4 连块，"
+                             f"等有补种需求时按组种植")
+                else:
+                    core.log(f"剩余 {len(left_empty)} 块零散空地（连续不足 4 块）本轮不种，"
+                             f"等相邻地块空出凑整后再种")
 
     # 3) 可选浇水：1 滴/块，按当前水滴能浇多少浇多少（4 块一组只用于种植）
     if args.water:

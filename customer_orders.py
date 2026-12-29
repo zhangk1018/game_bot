@@ -446,7 +446,7 @@ async () => {
 GEN_RETRY_SEC = 60.0
 _last_gen_try = 0.0
 
-# 花材不足/无配方的订单短暂冷却，避免每轮重复尝试和刷屏
+# 无配方/库存不足的订单短暂冷却，避免每轮重复尝试和刷屏（缺花材的直接拒绝，不进冷却）
 _craft_cooldown: dict[int, float] = {}
 CRAFT_COOLDOWN_SEC = 600.0
 
@@ -600,9 +600,25 @@ def do_orders(page, args) -> int:
                 core.risk_stop("顾客单制作/交付")
                 _craft_cooldown[npc] = time.time() + 1800
                 break
-            if ("花材不足" in reason or "缺少花艺配方" in reason
-                    or "配方未解锁" in reason or "花艺库存不足" in reason):
-                # 缺花材/无配方短期内不会恢复，冷却 10 分钟避免反复尝试
+            if "花材不足" in reason:
+                # 缺少花材的订单做不出来：直接拒绝让顾客离开，腾出订单位给能做的单；
+                # 原逻辑只做 10 分钟冷却，做不出的订单会一直占着位置
+                if _reject_at.get(npc, 0) > time.time():
+                    continue
+                _reject_at[npc] = time.time() + REJECT_RETRY_SEC
+                ok, err = _reject_one(page, npc)
+                if ok:
+                    core.log(f"  顾客单 npc={npc} 缺少花材，已拒绝（{reason}），顾客离开")
+                else:
+                    core.log(f"  顾客单 npc={npc} 缺少花材，拒绝未成功（{err}），下一轮重试")
+                    if "5000" in str(err):
+                        core.log_denied_call("customer_reject", {"npc": npc, "err": err})
+                        core.risk_stop("顾客单拒绝订单")
+                        break
+                continue
+            if ("缺少花艺配方" in reason or "配方未解锁" in reason
+                    or "花艺库存不足" in reason):
+                # 无配方/库存不足短期内不会恢复，冷却 10 分钟避免反复尝试
                 _craft_cooldown[npc] = time.time() + CRAFT_COOLDOWN_SEC
             continue
 

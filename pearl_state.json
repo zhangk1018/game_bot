@@ -1,50 +1,50 @@
 {
   "source": "世界",
   "hire_cap": 3,
-  "hire_item": 459,
-  "can_recv": 3215,
+  "hire_item": 437,
+  "can_recv": 6177,
   "places": [
     {
       "place_id": 1,
       "state": "劳动中",
-      "labor_uid": 1297582100053,
-      "name": "s53.史如冬",
-      "lvl": 23,
-      "labor_end_at": 1798380600037,
-      "labor_left": 7009,
-      "next_at": 1798373760439,
-      "can_recv": 1125,
-      "remain": 195,
-      "total": 200,
-      "make_num": 5
+      "labor_uid": 6379591100280,
+      "name": "s280.呼伦觉罗予安",
+      "lvl": 39,
+      "labor_end_at": 1798525119347,
+      "labor_left": 3156,
+      "next_at": 1798522059990,
+      "can_recv": 2168,
+      "remain": 72,
+      "total": 160,
+      "make_num": 4
     },
     {
       "place_id": 2,
       "state": "劳动中",
-      "labor_uid": 5977223100248,
-      "name": "s248.南宫访乔",
-      "lvl": 21,
-      "labor_end_at": 1798380603398,
-      "labor_left": 7012,
-      "next_at": 1798373763439,
-      "can_recv": 965,
-      "remain": 195,
-      "total": 200,
-      "make_num": 5
+      "labor_uid": 66251192100874,
+      "name": "s874.时嘉一",
+      "lvl": 39,
+      "labor_end_at": 1798525120557,
+      "labor_left": 3157,
+      "next_at": 1798522060991,
+      "can_recv": 1874,
+      "remain": 126,
+      "total": 280,
+      "make_num": 7
     },
     {
       "place_id": 3,
       "state": "劳动中",
-      "labor_uid": 6092684100261,
-      "name": "花艺师",
-      "lvl": 14,
-      "labor_end_at": 1798380604813,
-      "labor_left": 7014,
-      "next_at": 1798373765439,
-      "can_recv": 1125,
-      "remain": 195,
-      "total": 200,
-      "make_num": 5
+      "labor_uid": 2491811100109,
+      "name": "s109.我是我",
+      "lvl": 10,
+      "labor_end_at": 1798525162610,
+      "labor_left": 3199,
+      "next_at": 1798522102991,
+      "can_recv": 2135,
+      "remain": 108,
+      "total": 240,
+      "make_num": 6
     },
     {
       "place_id": 4,
@@ -61,5 +61,5 @@
       "make_num": 0
     }
   ],
-  "updated_at": "2026-12-27 20:13:10"
+  "updated_at": "2026-12-29 13:26:03"
 }

@@ -1,7 +1,7 @@
 {
   "has_fml": true,
   "mb_ready": true,
-  "mature": 15,
+  "mature": 0,
   "land_count": 15,
   "interval_min": 60,
   "lands": [
@@ -10,151 +10,151 @@
       "lvl": 10,
       "flwId": 23363,
       "name": "欢雪颂冬",
-      "mature": 1,
+      "mature": 0,
       "stock": 36,
       "cycle": 600,
-      "nextAt": 1798373940365
+      "nextAt": 1798522140365
     },
     {
       "id": 2,
       "lvl": 10,
       "flwId": 23363,
       "name": "欢雪颂冬",
-      "mature": 1,
+      "mature": 0,
       "stock": 36,
       "cycle": 600,
-      "nextAt": 1798373940365
+      "nextAt": 1798522140365
     },
     {
       "id": 3,
       "lvl": 10,
       "flwId": 23363,
       "name": "欢雪颂冬",
-      "mature": 1,
+      "mature": 0,
       "stock": 36,
       "cycle": 600,
-      "nextAt": 1798373940365
+      "nextAt": 1798522140365
     },
     {
       "id": 4,
       "lvl": 10,
       "flwId": 23363,
       "name": "欢雪颂冬",
-      "mature": 1,
+      "mature": 0,
       "stock": 36,
       "cycle": 600,
-      "nextAt": 1798373940365
+      "nextAt": 1798522140365
     },
     {
       "id": 5,
       "lvl": 10,
       "flwId": 23363,
       "name": "欢雪颂冬",
-      "mature": 1,
+      "mature": 0,
       "stock": 36,
       "cycle": 600,
-      "nextAt": 1798373940365
+      "nextAt": 1798522140365
     },
     {
       "id": 6,
       "lvl": 10,
       "flwId": 23363,
       "name": "欢雪颂冬",
-      "mature": 1,
+      "mature": 0,
       "stock": 36,
       "cycle": 600,
-      "nextAt": 1798373940366
+      "nextAt": 1798522140366
     },
     {
       "id": 7,
       "lvl": 10,
       "flwId": 23363,
       "name": "欢雪颂冬",
-      "mature": 1,
+      "mature": 0,
       "stock": 36,
       "cycle": 600,
-      "nextAt": 1798373940366
+      "nextAt": 1798522140366
     },
     {
       "id": 8,
       "lvl": 10,
       "flwId": 23363,
       "name": "欢雪颂冬",
-      "mature": 1,
+      "mature": 0,
       "stock": 36,
       "cycle": 600,
-      "nextAt": 1798373940366
+      "nextAt": 1798522140366
     },
     {
       "id": 9,
       "lvl": 10,
       "flwId": 23363,
       "name": "欢雪颂冬",
-      "mature": 1,
+      "mature": 0,
       "stock": 36,
       "cycle": 600,
-      "nextAt": 1798373940366
+      "nextAt": 1798522140366
     },
     {
       "id": 10,
       "lvl": 10,
       "flwId": 23363,
       "name": "欢雪颂冬",
-      "mature": 1,
+      "mature": 0,
       "stock": 36,
       "cycle": 600,
-      "nextAt": 1798373955114
+      "nextAt": 1798522155114
     },
     {
       "id": 11,
       "lvl": 10,
       "flwId": 23363,
       "name": "欢雪颂冬",
-      "mature": 1,
+      "mature": 0,
       "stock": 36,
       "cycle": 600,
-      "nextAt": 1798373955114
+      "nextAt": 1798522155114
     },
     {
       "id": 12,
       "lvl": 10,
       "flwId": 23363,
       "name": "欢雪颂冬",
-      "mature": 1,
+      "mature": 0,
       "stock": 36,
       "cycle": 600,
-      "nextAt": 1798373955114
+      "nextAt": 1798522155114
     },
     {
       "id": 13,
       "lvl": 10,
       "flwId": 23363,
       "name": "欢雪颂冬",
-      "mature": 1,
+      "mature": 0,
       "stock": 36,
       "cycle": 600,
-      "nextAt": 1798373955114
+      "nextAt": 1798522155114
     },
     {
       "id": 14,
       "lvl": 10,
       "flwId": 23363,
       "name": "欢雪颂冬",
-      "mature": 1,
+      "mature": 0,
       "stock": 36,
       "cycle": 600,
-      "nextAt": 1798373955114
+      "nextAt": 1798522155114
     },
     {
       "id": 15,
       "lvl": 10,
       "flwId": 23363,
       "name": "欢雪颂冬",
-      "mature": 1,
+      "mature": 0,
       "stock": 36,
       "cycle": 600,
-      "nextAt": 1798373955114
+      "nextAt": 1798522155114
     }
   ],
-  "updated_at": "2026-12-27 20:18:03"
+  "updated_at": "2026-12-29 13:28:10"
 }

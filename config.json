@@ -13,17 +13,17 @@
     "garden": {
       "enabled": true,
       "mode": "stock",
-      "plant_under": 4250,
+      "plant_under": 4350,
       "layout": [
         {
-          "quality": "珍品",
-          "name": "云锦芍药",
+          "quality": "华品",
+          "name": "琵琶弦韵",
           "plots": 32
         },
         {
-          "quality": "珍品",
-          "name": "胭脂芍药",
-          "plots": 32
+          "quality": "普品",
+          "name": "蓝星眼琉璃草",
+          "plots": 16
         },
         {
           "quality": "",
@@ -56,9 +56,9 @@
           "plots": 0
         }
       ],
-      "default_mode": "flower",
-      "default_quality": "华品",
-      "default_name": "琵琶弦韵",
+      "default_mode": "empty",
+      "default_quality": "仙品",
+      "default_name": "欢雪颂冬",
       "water": true,
       "free_speedup": true
     },
@@ -75,11 +75,12 @@
     },
     "residents": {
       "enabled": true,
-      "order_max": 70,
+      "order_max": 350,
       "types": [
         "satin",
         "decorate",
-        "team"
+        "team",
+        "normal"
       ]
     },
     "racks": {
@@ -98,8 +99,8 @@
       "interval": 60
     },
     "race": {
-      "enabled": false,
-      "auto_take": false,
+      "enabled": true,
+      "auto_take": true,
       "score_min": 21,
       "window": "周二 09:00 – 周日 21:00",
       "types": [

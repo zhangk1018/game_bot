@@ -1,11 +1,11 @@
 {
   "ok": true,
-  "today_date": "2026-12-27",
+  "today_date": "2026-12-29",
   "claimed": true,
-  "claimed_at": "2026-12-26T17:04:27.348Z",
-  "hire_item": 459,
+  "claimed_at": "2026-12-28T18:32:49.379Z",
+  "hire_item": 437,
   "today_gain": 2,
-  "total_gain": 12,
+  "total_gain": 16,
   "claims": [
     {
       "at": "2026-12-22 11:10:40",
@@ -36,10 +36,20 @@
       "at": "2026-12-27 01:04:27",
       "gain": 2,
       "kind": "bot"
+    },
+    {
+      "at": "2026-12-28 02:33:12",
+      "gain": 2,
+      "kind": "bot"
+    },
+    {
+      "at": "2026-12-29 02:32:49",
+      "gain": 2,
+      "kind": "bot"
     }
   ],
   "last_error": "",
-  "updated_at": "2026-12-27 20:18:11",
+  "updated_at": "2026-12-29 13:28:06",
   "last_gain": 2,
-  "last_ok_at": 1798304667.5552719
+  "last_ok_at": 1798482769.472569
 }
