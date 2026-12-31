@@ -1,7 +1,7 @@
 """功能模块 2：花卉上架售卖（3 个花架，每架 2 台）。
 
-收金币和上架前都会先确认「广告加成（2 倍金币）」有效；无效时先打开
-居民订单 → 加成 → 看广告领取，再继续操作。加成有效时按策略上架高价/低价花艺。
+收金币和上架前都会先确认「广告加成（2 倍金币）」有效；无效时不自动看广告，
+直接暂停整个花艺售卖业务，等加成恢复后再继续。加成有效时按策略上架高价/低价花艺。
 """
 
 from __future__ import annotations
@@ -13,7 +13,6 @@ import time
 from pathlib import Path
 
 import core
-import resident_orders
 
 ROOT = Path(__file__).resolve().parent
 STATE_FILE = ROOT / "racks_state.json"
@@ -279,10 +278,10 @@ def read_ad_privilege(page, args) -> dict:
 
 
 def _ensure_bonus(page, args, reason: str) -> dict:
-    """确保广告加成有效：无效时先看广告领取，返回最新状态
+    """检查广告加成：无效时不自动看广告，直接暂停花艺售卖
 
     返回 dict 带 active；未生效时附 reason，供上层暂停花艺售卖。
-    auto 模式下自动领取；--ad-mode no 是测试用强制无效，不主动看广告。
+    --ad-mode no 是测试用强制无效。
     """
     ad = read_ad_privilege(page, args)
     if ad.get("active"):
@@ -291,11 +290,8 @@ def _ensure_bonus(page, args, reason: str) -> dict:
         ad = dict(ad)
         ad["reason"] = "测试模式强制无效"
         return ad
-    got = resident_orders.watch_ad_bonus(page, reason=reason)
-    if got.get("ok"):
-        return read_ad_privilege(page, args)
     ad = dict(ad)
-    ad["reason"] = got.get("reason") or "未知原因"
+    ad["reason"] = "按配置不自动看广告"
     return ad
 
 

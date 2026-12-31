@@ -1,150 +1,33 @@
 {
-  "updated_at": "2026-12-29 13:28:22",
+  "updated_at": "2026-12-31 21:27:02",
   "total": 64,
   "rows": [
     {
-      "flowerId": 23135,
-      "name": "浅紫落新妇",
-      "growSec": 1400,
-      "growTime": "23:20",
-      "plots": 4,
-      "remainingSec": 199,
-      "leftCnt": 1
+      "flowerId": 23045,
+      "name": "香槟洋桔梗",
+      "growSec": 1760,
+      "growTime": "29:20",
+      "plots": 32,
+      "remainingSec": 1591,
+      "leftCnt": 2
     },
     {
-      "flowerId": 23122,
-      "name": "水红落新妇",
-      "growSec": 1200,
-      "growTime": "20:00",
-      "plots": 4,
-      "remainingSec": 218,
+      "flowerId": 23079,
+      "name": "宝珠玉兰",
+      "growSec": 2200,
+      "growTime": "36:40",
+      "plots": 16,
+      "remainingSec": 2011,
       "leftCnt": 3
     },
     {
-      "flowerId": 23037,
-      "name": "栀子花",
-      "growSec": 1440,
-      "growTime": "24:00",
-      "plots": 4,
-      "remainingSec": 339,
-      "leftCnt": 1
-    },
-    {
-      "flowerId": 23238,
-      "name": "紫矢车菊",
-      "growSec": 800,
-      "growTime": "13:20",
-      "plots": 4,
-      "remainingSec": 640,
-      "leftCnt": 2
-    },
-    {
-      "flowerId": 23139,
-      "name": "焰绯海葵",
-      "growSec": 2000,
-      "growTime": "33:20",
-      "plots": 4,
-      "remainingSec": 642,
+      "flowerId": 23768,
+      "name": "粉冠",
+      "growSec": 2200,
+      "growTime": "36:40",
+      "plots": 16,
+      "remainingSec": 2044,
       "leftCnt": 3
-    },
-    {
-      "flowerId": 23081,
-      "name": "碧落月见草",
-      "growSec": 2000,
-      "growTime": "33:20",
-      "plots": 4,
-      "remainingSec": 642,
-      "leftCnt": 3
-    },
-    {
-      "flowerId": 23134,
-      "name": "青山银桂",
-      "growSec": 2000,
-      "growTime": "33:20",
-      "plots": 4,
-      "remainingSec": 642,
-      "leftCnt": 3
-    },
-    {
-      "flowerId": 23041,
-      "name": "嫩绿洋桔梗",
-      "growSec": 1600,
-      "growTime": "26:40",
-      "plots": 4,
-      "remainingSec": 818,
-      "leftCnt": 1
-    },
-    {
-      "flowerId": 23042,
-      "name": "紫色丁香花",
-      "growSec": 1640,
-      "growTime": "27:20",
-      "plots": 4,
-      "remainingSec": 931,
-      "leftCnt": 1
-    },
-    {
-      "flowerId": 23044,
-      "name": "黄色丁香花",
-      "growSec": 1720,
-      "growTime": "28:40",
-      "plots": 4,
-      "remainingSec": 938,
-      "leftCnt": 2
-    },
-    {
-      "flowerId": 23115,
-      "name": "雾粉麦冬花",
-      "growSec": 1800,
-      "growTime": "30:00",
-      "plots": 4,
-      "remainingSec": 1091,
-      "leftCnt": 2
-    },
-    {
-      "flowerId": 23117,
-      "name": "莹白露薇花",
-      "growSec": 1800,
-      "growTime": "30:00",
-      "plots": 4,
-      "remainingSec": 1344,
-      "leftCnt": 2
-    },
-    {
-      "flowerId": 23123,
-      "name": "白粉蕙兰",
-      "growSec": 1800,
-      "growTime": "30:00",
-      "plots": 4,
-      "remainingSec": 1488,
-      "leftCnt": 2
-    },
-    {
-      "flowerId": 23106,
-      "name": "鸳鸯茉莉",
-      "growSec": 1800,
-      "growTime": "30:00",
-      "plots": 4,
-      "remainingSec": 1495,
-      "leftCnt": 1
-    },
-    {
-      "flowerId": 23125,
-      "name": "幽蓝绿绒蒿",
-      "growSec": 1800,
-      "growTime": "30:00",
-      "plots": 4,
-      "remainingSec": 1640,
-      "leftCnt": 2
-    },
-    {
-      "flowerId": 23232,
-      "name": "蓝色满天星",
-      "growSec": 1800,
-      "growTime": "30:00",
-      "plots": 4,
-      "remainingSec": 1790,
-      "leftCnt": 2
     }
   ]
 }

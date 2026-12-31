@@ -8,27 +8,28 @@
     "water": {
       "enabled": true,
       "ad": true,
+      "keep_ad": true,
       "free": true
     },
     "garden": {
       "enabled": true,
-      "mode": "stock",
-      "plant_under": 4350,
+      "mode": "layout",
+      "plant_under": 45,
       "layout": [
         {
-          "quality": "华品",
-          "name": "琵琶弦韵",
+          "quality": "凡品",
+          "name": "香槟洋桔梗",
           "plots": 32
         },
         {
-          "quality": "普品",
-          "name": "蓝星眼琉璃草",
+          "quality": "华品",
+          "name": "粉冠",
           "plots": 16
         },
         {
-          "quality": "",
-          "name": "",
-          "plots": 0
+          "quality": "华品",
+          "name": "宝珠玉兰",
+          "plots": 16
         },
         {
           "quality": "",
@@ -56,31 +57,24 @@
           "plots": 0
         }
       ],
-      "default_mode": "empty",
-      "default_quality": "仙品",
-      "default_name": "欢雪颂冬",
+      "default_mode": "flower",
+      "default_quality": "凡品",
+      "default_name": "香槟洋桔梗",
       "water": true,
       "free_speedup": true
-    },
-    "shop": {
-      "enabled": true
-    },
-    "welfare": {
-      "enabled": true
     },
     "orders": {
       "enabled": true,
       "order_max": 352,
-      "num_min": 1
+      "num_min": 0
     },
     "residents": {
       "enabled": true,
-      "order_max": 350,
+      "order_max": 70,
       "types": [
         "satin",
         "decorate",
-        "team",
-        "normal"
+        "team"
       ]
     },
     "racks": {
@@ -124,6 +118,10 @@
       "enabled": true,
       "games": 1
     },
+    "tidyroom": {
+      "enabled": true,
+      "games": 0
+    },
     "ads": {
       "enabled": true,
       "daily_ad": true,
@@ -132,7 +130,7 @@
     },
     "poll": {
       "enabled": true,
-      "interval": 50
+      "interval": 30
     },
     "night": {
       "enabled": true,
@@ -142,17 +140,12 @@
       "plant": true,
       "orders": true,
       "guild": true,
+      "race": true,
       "rack": true,
       "daily": true,
-      "biz": true,
-      "ads": true,
+      "pearl": true,
+      "frd_steal": true,
       "game": false
-    },
-    "package": {
-      "enabled": true
-    },
-    "cleanup": {
-      "enabled": true
     },
     "frdSteal": {
       "enabled": false,
@@ -166,6 +159,12 @@
       "maxPerRound": 2,
       "gapMin": 15,
       "gapMax": 20
+    },
+    "package": {
+      "enabled": true
+    },
+    "cleanup": {
+      "enabled": true
     }
   }
 }

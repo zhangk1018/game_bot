@@ -546,6 +546,9 @@ def _claim_once(page) -> dict:
 
 def claim_free(page, max_times: int = 2) -> dict:
     """看广告领取免费珍珠，一次最多领到当日剩余次数；返回结果字典"""
+    if core.ad_blocked():
+        core.log("免费珍珠：广告领取冷却中（服务端 5201），跳过")
+        return {"ok": False, "error": "广告领取冷却中"}
     info = read_free(page)
     if not info.get("ok"):
         msg = info.get("reason") or "读取珍珠状态失败"

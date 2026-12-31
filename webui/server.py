@@ -58,10 +58,6 @@ WATER_FILE = ROOT / "water_state.json"
 WATER_REQUEST_FILE = ROOT / "water_collect.request"
 RIPEN_REQUEST_FILE = ROOT / "ripen.request"
 FLOWER_SPEED_REQUEST_FILE = ROOT / "garden_flower_speed.request"
-SHOP_GIFT_REQUEST_FILE = ROOT / "shop_gift.request"
-SHOP_GIFT_STATE_FILE = ROOT / "shop_gift_state.json"
-PEARL_FREE_REQUEST_FILE = ROOT / "pearl_free.request"
-PEARL_FREE_STATE_FILE = ROOT / "pearl_free_state.json"
 PEARL_HIRE_REQUEST_FILE = ROOT / "pearl_hire.request"
 PEARL_HIRE_STATE_FILE = ROOT / "pearl_hire_state.json"
 PEARL_PLACES_STATE_FILE = ROOT / "pearl_state.json"
@@ -72,13 +68,12 @@ FEAST_STATE_FILE = ROOT / "feast_state.json"
 SPOOL_AUTO = ROOT / "webui" / "spool_auto.py"
 MEOW_SHOP = ROOT / "webui" / "meow_shop.py"
 ANT_MOVING = ROOT / "webui" / "ant_moving.py"
+TIDY_ROOM = ROOT / "webui" / "tidy_room.py"
 WELFARE_REQUEST_FILE = ROOT / "welfare_draw.request"
 WELFARE_STATE_FILE = ROOT / "welfare_state.json"
 RACKS_STATE_FILE = ROOT / "racks_state.json"
 PEARL_DRAW_STATE_FILE = ROOT / "pearl_draw_state.json"
-RESIDENT_BONUS_FILE = ROOT / "resident_bonus.request"
 RESIDENT_BONUS_STATE_FILE = ROOT / "resident_bonus_state.json"
-RESIDENT_AD_STATE_FILE = ROOT / "resident_ad_state.json"
 RESIDENT_STATE_FILE = ROOT / "resident_state.json"
 CUSTOMER_STATE_FILE = ROOT / "customer_orders_state.json"
 RACE_STATE_FILE = ROOT / "race_state.json"
@@ -549,7 +544,7 @@ def water_collect() -> dict:
 
 
 def garden_ripen(body=None) -> dict:
-    """控制台「立即成熟」：写请求文件，挂机下一轮用加速卡把已种鲜花全部催熟"""
+    """控制台「加速卡」：写请求文件，挂机下一轮用加速卡把已种鲜花全部催熟"""
     info = running_info()
     if not info.get("running"):
         return {"ok": False, "error": "挂机未运行，请先启动挂机"}
@@ -557,18 +552,14 @@ def garden_ripen(body=None) -> dict:
     g = (cfg.get("modules", {}) or {}).get("garden", {}) or {}
     if not g.get("enabled", True):
         return {"ok": False, "error": "「鲜花种植」模块未开启"}
-    mode = str((body or {}).get("mode") or "").strip()
-    if mode not in ("all", "card"):
-        mode = "all"
     try:
         if RIPEN_REQUEST_FILE.exists() and time.time() - RIPEN_REQUEST_FILE.stat().st_mtime < 60:
             return {"ok": True, "queued": True, "msg": "已提交，等待挂机执行"}
-        RIPEN_REQUEST_FILE.write_text(json.dumps({"at": int(time.time()), "mode": mode}), "utf-8")
+        RIPEN_REQUEST_FILE.write_text(json.dumps({"at": int(time.time())}), "utf-8")
     except OSError as e:
         return {"ok": False, "error": f"写入请求失败：{e}"}
-    label = "全部加速" if mode == "all" else "加速"
-    return {"ok": True, "queued": True, "mode": mode,
-            "msg": f"已提交「{label}」，挂机将在下一轮把已种鲜花全部催熟"}
+    return {"ok": True, "queued": True,
+            "msg": "已提交「加速卡」，挂机将在下一轮把已种鲜花全部催熟"}
 
 
 def garden_flower_speed(body=None) -> dict:
@@ -601,57 +592,6 @@ def garden_flower_speed(body=None) -> dict:
         return {"ok": False, "error": f"写入请求失败：{e}"}
     return {"ok": True, "queued": True,
             "msg": "已提交，挂机将在下一轮用加速卡催熟该鲜花"}
-
-
-def shop_gift_state() -> dict:
-    """读取挂机写入的免费元宝礼包状态"""
-    try:
-        data = json.loads(SHOP_GIFT_STATE_FILE.read_text("utf-8"))
-    except Exception:
-        data = {}
-    return {"ok": True, "gift": data}
-
-
-def shop_gift_claim() -> dict:
-    """控制台「免费元宝礼包」：写请求文件，挂机下一轮看广告领取"""
-    info = running_info()
-    if not info.get("running"):
-        return {"ok": False, "error": "挂机未运行，请先启动挂机"}
-    cfg = ensure_config()
-    shop = (cfg.get("modules", {}) or {}).get("shop") or {}
-    if shop.get("enabled") is False:
-        return {"ok": False, "error": "「我的商城」已关闭"}
-    try:
-        if SHOP_GIFT_REQUEST_FILE.exists() and time.time() - SHOP_GIFT_REQUEST_FILE.stat().st_mtime < 60:
-            return {"ok": True, "queued": True, "msg": "已提交，等待挂机执行"}
-        SHOP_GIFT_REQUEST_FILE.write_text(json.dumps({"at": int(time.time())}), "utf-8")
-    except OSError as e:
-        return {"ok": False, "error": f"写入请求失败：{e}"}
-    return {"ok": True, "queued": True,
-            "msg": "已提交，挂机将在下一轮看广告领取免费元宝礼包"}
-
-
-def pearl_free_state() -> dict:
-    """读取挂机写入的免费珍珠领取状态与抽奖状态"""
-    try:
-        data = json.loads(PEARL_FREE_STATE_FILE.read_text("utf-8"))
-    except Exception:
-        data = {}
-    try:
-        draw = json.loads(PEARL_DRAW_STATE_FILE.read_text("utf-8"))
-    except Exception:
-        draw = {}
-    # 顺带返回当前配置的预算，页面在空闲时用它提示「下次抽奖预算」
-    try:
-        pearls = ((ensure_config().get("modules") or {}).get("pearls") or {})
-        draw["config_budget"] = int(pearls.get("draw_budget") or 0)
-    except Exception:
-        pass
-    try:
-        places = json.loads(PEARL_PLACES_STATE_FILE.read_text("utf-8"))
-    except Exception:
-        places = {}
-    return {"ok": True, "free": data, "draw": draw, "places": places}
 
 
 def pearl_hire_state() -> dict:
@@ -808,6 +748,32 @@ def ant_ctl(action: str, games: int = 1) -> dict:
         return {"ok": False, "error": lines[-1][:300]}
 
 
+def tidy_ctl(action: str, games: int = 0) -> dict:
+    """《巧理花庭》自动游玩：调用 tidy_room.py（0 局 = 体力用完为止）"""
+    if not TIDY_ROOM.exists():
+        return {"ok": False, "error": "缺少 tidy_room.py"}
+    py = ROOT / ".venv" / "bin" / "python"
+    if not py.exists():
+        py = Path(sys.executable)
+    cmd = [str(py), str(TIDY_ROOM), action]
+    if action == "start":
+        cmd += ["--games", str(max(0, int(games or 0)))]
+    try:
+        r = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=60)
+    except subprocess.TimeoutExpired:
+        return {"ok": False, "error": "页面响应超时，请确认游戏页面已打开"}
+    except Exception as e:
+        return {"ok": False, "error": f"调用失败：{e}"}
+    lines = [x for x in r.stdout.decode("utf-8", "ignore").splitlines() if x.strip()]
+    if not lines:
+        err = r.stderr.decode("utf-8", "ignore").strip()[-300:]
+        return {"ok": False, "error": err or "自动游玩无输出"}
+    try:
+        return json.loads(lines[-1])
+    except Exception:
+        return {"ok": False, "error": lines[-1][:300]}
+
+
 # 状态轮询缓存：spool 状态每次都要起 Python + Playwright 连游戏页，2~5 秒级轮询太贵
 _STATUS_CACHE_TTL = 10.0
 _status_cache = {}
@@ -854,23 +820,22 @@ def spool_ctl(action: str) -> dict:
         return {"ok": False, "error": lines[-1][:300]}
 
 
-def pearl_free_claim() -> dict:
-    """控制台「免费珍珠领取」：写请求文件，挂机下一轮看广告领取"""
-    info = running_info()
-    if not info.get("running"):
-        return {"ok": False, "error": "挂机未运行，请先启动挂机"}
-    cfg = ensure_config()
-    pearls = (cfg.get("modules", {}) or {}).get("pearls") or {}
-    if pearls.get("enabled") is False:
-        return {"ok": False, "error": "「采集珍珠」已关闭"}
+def pearl_free_state() -> dict:
+    """采集珍珠卡片：抽奖与采集点状态（免费珍珠领取功能已移除）"""
     try:
-        if PEARL_FREE_REQUEST_FILE.exists() and time.time() - PEARL_FREE_REQUEST_FILE.stat().st_mtime < 60:
-            return {"ok": True, "queued": True, "msg": "已提交，等待挂机执行"}
-        PEARL_FREE_REQUEST_FILE.write_text(json.dumps({"at": int(time.time())}), "utf-8")
-    except OSError as e:
-        return {"ok": False, "error": f"写入请求失败：{e}"}
-    return {"ok": True, "queued": True,
-            "msg": "已提交，挂机将在下一轮看广告领取免费珍珠"}
+        draw = json.loads(PEARL_DRAW_STATE_FILE.read_text("utf-8"))
+    except Exception:
+        draw = {}
+    try:
+        pearls = ((ensure_config().get("modules") or {}).get("pearls") or {})
+        draw["config_budget"] = int(pearls.get("draw_budget") or 0)
+    except Exception:
+        pass
+    try:
+        places = json.loads(PEARL_PLACES_STATE_FILE.read_text("utf-8"))
+    except Exception:
+        places = {}
+    return {"ok": True, "draw": draw, "places": places}
 
 
 def racks_state() -> dict:
@@ -907,25 +872,8 @@ def welfare_draw() -> dict:
             "msg": "已提交，挂机下一轮抽奖（约 30 秒内）"}
 
 
-def resident_bonus() -> dict:
-    """控制台「看广告得加成」：写请求文件，由挂机下一轮执行（避免第二个 CDP 连接抢页面）"""
-    info = running_info()
-    if not info.get("running"):
-        return {"ok": False, "error": "挂机未运行，请先启动挂机"}
-    cfg = ensure_config()
-    if not (cfg.get("modules", {}).get("residents", {}) or {}).get("enabled", True):
-        return {"ok": False, "error": "「居民订单」模块未开启"}
-    try:
-        if RESIDENT_BONUS_FILE.exists() and time.time() - RESIDENT_BONUS_FILE.stat().st_mtime < 60:
-            return {"ok": True, "queued": True, "msg": "已提交，等待挂机执行"}
-        RESIDENT_BONUS_FILE.write_text(json.dumps({"at": int(time.time())}), "utf-8")
-    except OSError as e:
-        return {"ok": False, "error": f"写入请求失败：{e}"}
-    return {"ok": True, "queued": True, "msg": "已提交，挂机将在下一轮看广告领取加成"}
-
-
 def garden_speed_state() -> dict:
-    """加速卡状态：今日全部加速已用次数 + 拥有张数（挂机每轮写入）"""
+    """加速卡状态：拥有张数与账户余额（挂机每轮写入）"""
     try:
         data = json.loads((ROOT / "garden_speed_state.json").read_text("utf-8"))
         if not isinstance(data, dict):
@@ -936,19 +884,13 @@ def garden_speed_state() -> dict:
 
 
 def resident_bonus_status() -> dict:
-    """读取挂机写入的广告加成剩余时间快照 + 普通居民单看广告元宝统计"""
+    """读取挂机写入的广告加成剩余时间快照"""
     try:
         data = json.loads(RESIDENT_BONUS_STATE_FILE.read_text("utf-8"))
         if not isinstance(data, dict):
             data = {}
     except Exception:
         data = {}
-    try:
-        ad = json.loads(RESIDENT_AD_STATE_FILE.read_text("utf-8"))
-        if not isinstance(ad, dict):
-            ad = {}
-    except Exception:
-        ad = {}
     return {
         "ok": True,
         "active": bool(data.get("active")),
@@ -957,7 +899,6 @@ def resident_bonus_status() -> dict:
         "canAd": data.get("canAd"),
         "updated_at": data.get("updated_at") or "",
         "bot_running": bool(running_info().get("running")),
-        "ad": ad,
     }
 
 
@@ -972,11 +913,16 @@ def resident_state() -> dict:
     # 跨零点后快照还是昨天的：完成数与暂停标记都按新的一天处理
     today = time.strftime("%Y-%m-%d")
     fresh = data.get("date") == today
+    now = time.time()
+    stopped = {k: int(v) for k, v in (data.get("stopped") or {}).items()
+               if isinstance(v, (int, float)) and v > now}
     return {"ok": True,
             "date": data.get("date") or "",
             "counts": (data.get("counts") or {}) if fresh else {},
             "limits": data.get("limits") or {},
             "paused": bool(data.get("paused")) and fresh,
+            # 因订单需看广告而暂停的类型：控制台把这些类型的勾选去掉
+            "stopped": stopped,
             "updated_at": data.get("updated_at") or ""}
 
 
@@ -1188,8 +1134,6 @@ class Handler(BaseHTTPRequestHandler):
             self._csv(text, filename)
         elif path == "/api/water":
             self._json(water_payload())
-        elif path == "/api/shop/gift":
-            self._json(shop_gift_state())
         elif path == "/api/pearl/free":
             self._json(pearl_free_state())
         elif path == "/api/pearl/hire":
@@ -1204,6 +1148,8 @@ class Handler(BaseHTTPRequestHandler):
             self._json(cached_status("meow", lambda: meow_ctl("status")))
         elif path == "/api/ant/status":
             self._json(cached_status("ant", lambda: ant_ctl("status")))
+        elif path == "/api/tidyroom/status":
+            self._json(cached_status("tidyroom", lambda: tidy_ctl("status")))
         elif path == "/api/share/status":
             self._json(share_state())
         elif path == "/api/welfare":
@@ -1263,10 +1209,6 @@ class Handler(BaseHTTPRequestHandler):
             self._json(garden_ripen(self._body()))
         elif path == "/api/garden/flower-speed":
             self._json(garden_flower_speed(self._body()))
-        elif path == "/api/shop/gift":
-            self._json(shop_gift_claim())
-        elif path == "/api/pearl/free":
-            self._json(pearl_free_claim())
         elif path == "/api/pearl/hire":
             self._json(pearl_hire_claim())
         elif path == "/api/pearl/draw":
@@ -1293,10 +1235,15 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/api/ant/stop":
             drop_status_cache("ant")
             self._json(ant_ctl("stop"))
+        elif path == "/api/tidyroom/start":
+            drop_status_cache("tidyroom")
+            body = self._body() or {}
+            self._json(tidy_ctl("start", body.get("games", 0)))
+        elif path == "/api/tidyroom/stop":
+            drop_status_cache("tidyroom")
+            self._json(tidy_ctl("stop"))
         elif path == "/api/welfare/draw":
             self._json(welfare_draw())
-        elif path == "/api/residents/bonus":
-            self._json(resident_bonus())
         elif path == "/api/package":
             try:
                 self._json(make_package())

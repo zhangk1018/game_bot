@@ -918,23 +918,52 @@ AD_SHARE_UT_JS = """
 """
 
 
+# 广告领取被服务端拒绝（5201）：PC 浏览器没有激励视频，服务端要求真实广告凭证，
+# 冷却期内所有广告领取（含弹窗兜底）直接跳过，避免反复建单、等待和触发频控。
+AD_DENY_COOLDOWN = float(os.environ.get("GAME_BOT_AD_DENY_SEC", 1800))
+_ad_block_until = 0.0
+
+
+def ad_blocked() -> bool:
+    """当前是否处于广告领取冷却（服务端 5201）"""
+    return time.time() < _ad_block_until
+
+
+def _ad_share_result(res: dict) -> dict:
+    """记录 5201 并进入冷却；首次命中只打一条日志"""
+    global _ad_block_until
+    if not res.get("ok") and "5201" in str(res.get("reason") or ""):
+        first = not ad_blocked()
+        _ad_block_until = time.time() + AD_DENY_COOLDOWN
+        if first:
+            log(f"[广告] 领取被服务端拒绝（5201）：PC 端没有激励视频凭证，"
+                f"{int(AD_DENY_COOLDOWN // 60)} 分钟内不再尝试广告领取；"
+                f"广告可改用手机领取，或使用免广告特权", mod="广告")
+        res = dict(res)
+        res["cooling"] = True
+    return res
+
+
 def ad_share(page, share_id, op_type=1, delay=True, extra=None) -> dict:
     """完整广告领奖：建单 → 模拟广告时长（15~20 秒）→ 领取，返回 {ok, reason}
 
     extra 用于补充建单 ext：商城礼包（shareId=8）要求带 `id`（c_shop_giftbag 的 shopId），
     否则服务端回「配置错误」。
     """
+    if ad_blocked():
+        return {"ok": False, "cooling": True, "reason": "广告领取冷却中（服务端 5201）"}
     r = json.loads(page.evaluate(AD_SHARE_ORDER_JS, [share_id, op_type, extra or {}]) or "{}")
     if r.get("fallback") == "ut":
         # 新客户端没有建单接口：交给游戏自己的 UT.share（loadVideo/playVideo mock → gs.usr.share）
         _wait_ut_share_gap(page)
-        return json.loads(page.evaluate(
-            AD_SHARE_UT_JS, [share_id, op_type, extra or {}]) or "{}")
+        return _ad_share_result(json.loads(page.evaluate(
+            AD_SHARE_UT_JS, [share_id, op_type, extra or {}]) or "{}"))
     if not r.get("ok"):
-        return {"ok": False, "reason": r.get("reason") or "建单失败"}
+        return _ad_share_result({"ok": False, "reason": r.get("reason") or "建单失败"})
     if delay:
         ad_delay(page)
-    return json.loads(page.evaluate(AD_SHARE_CLAIM_JS, [share_id, op_type]) or "{}")
+    return _ad_share_result(json.loads(
+        page.evaluate(AD_SHARE_CLAIM_JS, [share_id, op_type]) or "{}"))
 
 
 _UT_SHARE_AT = 0.0   # 上次 UT.share 发起时间：游戏内有 1 秒并发保护，太近会被静默丢弃

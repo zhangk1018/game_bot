@@ -1,160 +1,160 @@
 {
   "has_fml": true,
   "mb_ready": true,
-  "mature": 0,
+  "mature": 15,
   "land_count": 15,
   "interval_min": 60,
   "lands": [
     {
       "id": 1,
       "lvl": 10,
-      "flwId": 23363,
-      "name": "欢雪颂冬",
-      "mature": 0,
+      "flwId": 23771,
+      "name": "冬序铃歌",
+      "mature": 1,
       "stock": 36,
       "cycle": 600,
-      "nextAt": 1798522140365
+      "nextAt": 1798723847237
     },
     {
       "id": 2,
       "lvl": 10,
-      "flwId": 23363,
-      "name": "欢雪颂冬",
-      "mature": 0,
+      "flwId": 23771,
+      "name": "冬序铃歌",
+      "mature": 1,
       "stock": 36,
       "cycle": 600,
-      "nextAt": 1798522140365
+      "nextAt": 1798723847237
     },
     {
       "id": 3,
       "lvl": 10,
-      "flwId": 23363,
-      "name": "欢雪颂冬",
-      "mature": 0,
+      "flwId": 23771,
+      "name": "冬序铃歌",
+      "mature": 1,
       "stock": 36,
       "cycle": 600,
-      "nextAt": 1798522140365
+      "nextAt": 1798723847237
     },
     {
       "id": 4,
       "lvl": 10,
-      "flwId": 23363,
-      "name": "欢雪颂冬",
-      "mature": 0,
+      "flwId": 23771,
+      "name": "冬序铃歌",
+      "mature": 1,
       "stock": 36,
       "cycle": 600,
-      "nextAt": 1798522140365
+      "nextAt": 1798723847237
     },
     {
       "id": 5,
       "lvl": 10,
-      "flwId": 23363,
-      "name": "欢雪颂冬",
-      "mature": 0,
+      "flwId": 23771,
+      "name": "冬序铃歌",
+      "mature": 1,
       "stock": 36,
       "cycle": 600,
-      "nextAt": 1798522140365
+      "nextAt": 1798723847237
     },
     {
       "id": 6,
       "lvl": 10,
-      "flwId": 23363,
-      "name": "欢雪颂冬",
-      "mature": 0,
+      "flwId": 23771,
+      "name": "冬序铃歌",
+      "mature": 1,
       "stock": 36,
       "cycle": 600,
-      "nextAt": 1798522140366
+      "nextAt": 1798723847237
     },
     {
       "id": 7,
       "lvl": 10,
-      "flwId": 23363,
-      "name": "欢雪颂冬",
-      "mature": 0,
+      "flwId": 23771,
+      "name": "冬序铃歌",
+      "mature": 1,
       "stock": 36,
       "cycle": 600,
-      "nextAt": 1798522140366
+      "nextAt": 1798723847238
     },
     {
       "id": 8,
       "lvl": 10,
-      "flwId": 23363,
-      "name": "欢雪颂冬",
-      "mature": 0,
+      "flwId": 23771,
+      "name": "冬序铃歌",
+      "mature": 1,
       "stock": 36,
       "cycle": 600,
-      "nextAt": 1798522140366
+      "nextAt": 1798723847238
     },
     {
       "id": 9,
       "lvl": 10,
-      "flwId": 23363,
-      "name": "欢雪颂冬",
-      "mature": 0,
+      "flwId": 23771,
+      "name": "冬序铃歌",
+      "mature": 1,
       "stock": 36,
       "cycle": 600,
-      "nextAt": 1798522140366
+      "nextAt": 1798723847238
     },
     {
       "id": 10,
       "lvl": 10,
-      "flwId": 23363,
-      "name": "欢雪颂冬",
-      "mature": 0,
+      "flwId": 23771,
+      "name": "冬序铃歌",
+      "mature": 1,
       "stock": 36,
       "cycle": 600,
-      "nextAt": 1798522155114
+      "nextAt": 1798723841048
     },
     {
       "id": 11,
       "lvl": 10,
-      "flwId": 23363,
-      "name": "欢雪颂冬",
-      "mature": 0,
+      "flwId": 23771,
+      "name": "冬序铃歌",
+      "mature": 1,
       "stock": 36,
       "cycle": 600,
-      "nextAt": 1798522155114
+      "nextAt": 1798723841049
     },
     {
       "id": 12,
       "lvl": 10,
-      "flwId": 23363,
-      "name": "欢雪颂冬",
-      "mature": 0,
+      "flwId": 23771,
+      "name": "冬序铃歌",
+      "mature": 1,
       "stock": 36,
       "cycle": 600,
-      "nextAt": 1798522155114
+      "nextAt": 1798723841049
     },
     {
       "id": 13,
       "lvl": 10,
-      "flwId": 23363,
-      "name": "欢雪颂冬",
-      "mature": 0,
+      "flwId": 23771,
+      "name": "冬序铃歌",
+      "mature": 1,
       "stock": 36,
       "cycle": 600,
-      "nextAt": 1798522155114
+      "nextAt": 1798723841049
     },
     {
       "id": 14,
       "lvl": 10,
-      "flwId": 23363,
-      "name": "欢雪颂冬",
-      "mature": 0,
+      "flwId": 23771,
+      "name": "冬序铃歌",
+      "mature": 1,
       "stock": 36,
       "cycle": 600,
-      "nextAt": 1798522155114
+      "nextAt": 1798723841049
     },
     {
       "id": 15,
       "lvl": 10,
-      "flwId": 23363,
-      "name": "欢雪颂冬",
-      "mature": 0,
+      "flwId": 23771,
+      "name": "冬序铃歌",
+      "mature": 1,
       "stock": 36,
       "cycle": 600,
-      "nextAt": 1798522155114
+      "nextAt": 1798723841049
     }
   ],
-  "updated_at": "2026-12-29 13:28:10"
+  "updated_at": "2026-12-31 21:26:58"
 }

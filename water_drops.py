@@ -3,11 +3,13 @@
 规则：
   * 水滴（道具 7）自然恢复，上限 65（道具配置 reset=[[65]]，约 2 分钟 +1）；
   * 地块浇水每次消耗 1 滴（游戏 `usrLandCtrl.water`，失败提示 `checkItemEnough(7,1)`）；
+  * 缺水时先领河边送水人的免费水（每日 11-14、17-21 各 30 滴），再去收地图水桶；
+  * 不缺水时，送水人的水只在时段结束前 30 分钟内领取，避免水滴满额溢出浪费；
   * 缺水地块数 > 当前水滴时，收取地图水桶补水：每桶随机 +3~7 滴；
   * 收桶计数命中 `waterwheelCtrl.d.advList` 时游戏会弹 `WaterWheelAdDlg`：
     看广告可领 30 滴（分享 9，每日最多 6 次），程序默认自动看，失败退回普通奖励；
   * 水桶每 30 秒生成 1 个，地图最多 8 个，每日最多收 60 桶；
-  * 桶不够时按当前水滴能浇多少浇多少（1 滴/块，不按 4 块分组），剩余缺口下一轮再补，不阻塞主循环。
+  * 浇水按整排 4 块（1 滴/块，水滴不足 4 滴时等待），剩余缺口下一轮再补，不阻塞主循环。
 
 每轮把水滴/缺水/水桶状态写入 `water_state.json`，供控制台「我的水滴」卡片展示。
 """
@@ -203,11 +205,18 @@ FREE_WATER_STATE_JS = """
     const base = mo.DATE.thatDay(mo.DATE.date());
     return mo.DATE.addMinutes(mo.DATE.addHours(base, h), m || 0);
   };
+  // 距离本时段结束还有多少秒：不缺水时只在快结束时再领，避免水滴满额溢出浪费
+  const local = new Date();
+  const nowMs = Date.now();
+  const endMsOf = (h) => new Date(local.getFullYear(), local.getMonth(), local.getDate(),
+                                  Number(h) || 0, 0, 0, 0).getTime();
   const slots = periods.map((p, i) => {
     const start = mk(p[0], 0), end = mk(p[1], 0);
     const claimed = recvIdx.indexOf(i) >= 0;
     const active = !claimed && mo.DATE.isAfter(now, start) && mo.DATE.isBefore(now, end);
-    return { idx: i, period: [p[0], p[1]], claimed: claimed, active: active };
+    const endInSec = Math.max(0, Math.round((endMsOf(p[1]) - nowMs) / 1000));
+    return { idx: i, period: [p[0], p[1]], claimed: claimed, active: active,
+             endInSec: endInSec };
   });
   const act = slots.find(s => s.active);
   return {
@@ -217,7 +226,8 @@ FREE_WATER_STATE_JS = """
     reward: Number(num[1] || 30),
     iid: Number(num[0] || 7),
     slots: slots,
-    activeIdx: act ? act.idx : -1
+    activeIdx: act ? act.idx : -1,
+    activeEndIn: act ? act.endInSec : -1
   };
 }
 """
@@ -264,10 +274,17 @@ def read_state(page) -> dict:
 
 
 _FREE_TRY_AT: dict[str, float] = {}
+# 不缺水时只在时段结束前这么久内领取送水工的水，避免水滴满额溢出浪费
+FREE_WATER_LAST_MIN = 30.0
 
 
-def claim_free_water(page, args=None) -> dict:
-    """河边送水人：11-14、17-21 两个时段各可免费领 30 滴，到点自动领。"""
+def claim_free_water(page, args=None, urgent: bool = False) -> dict:
+    """河边送水人：11-14、17-21 两个时段各可免费领 30 滴。
+
+    urgent=True（有缺水）：进入时段就领，领完再去收水桶；
+    urgent=False（不缺水）：只在时段结束前 FREE_WATER_LAST_MIN 分钟内领，
+    避免早早领了 30 滴、水滴满额后溢出浪费。
+    """
     if args is not None and not getattr(args, "water_free", True):
         return {}
     fs = page.evaluate(FREE_WATER_STATE_JS) or {}
@@ -276,6 +293,13 @@ def claim_free_water(page, args=None) -> dict:
     idx = int(fs.get("activeIdx", -1))
     if idx < 0:
         return fs
+    if not urgent:
+        try:
+            left = float(fs.get("activeEndIn", -1))
+        except (TypeError, ValueError):
+            left = -1.0
+        if left < 0 or left > FREE_WATER_LAST_MIN * 60:
+            return fs          # 还没到时段末尾，等快截止时再领
     key = f"{datetime.now():%Y%m%d}:{idx}"
     if time.time() < _FREE_TRY_AT.get(key, 0.0):
         return fs
@@ -384,6 +408,35 @@ def _wait_bucket(page, water_before: int, buckets_before: int, timeout: float = 
     return st or _state(page)
 
 
+def _keep_ad_bucket(st: dict, args=None) -> bool:
+    """下一桶是否会触发「看广告 +30 滴」；按设置留给人工去领，不在 PC 上浪费掉"""
+    if args is not None and not getattr(args, "water_keep_ad", True):
+        return False
+    adv = set()
+    for x in st.get("advList") or []:
+        try:
+            adv.add(int(x))
+        except (TypeError, ValueError):
+            pass
+    if not adv:
+        return False
+    try:
+        today = int(st.get("bucketToday", 0))
+    except (TypeError, ValueError):
+        today = 0
+    try:
+        used = int(st.get("shareCnt", 0) or 0)
+    except (TypeError, ValueError):
+        used = 0
+    try:
+        limit = int(st.get("adLimit", 0) or 0)
+    except (TypeError, ValueError):
+        limit = 0
+    if limit > 0 and used >= limit:
+        return False        # 今日广告次数已用完，不会再弹 30 滴广告
+    return (today + 1) in adv
+
+
 def _handle_ad(page, st: dict, want_ad: bool) -> dict:
     """处理收桶触发的广告框：默认自动看广告领 30 滴，失败退回普通奖励"""
     water_before = int(st.get("water", 0))
@@ -423,16 +476,23 @@ def _handle_ad(page, st: dict, want_ad: bool) -> dict:
     return _state(page)
 
 
-def ensure_water(page, dry: int, args=None) -> dict:
-    """按缺口取水：缺水地块数 > 水滴时收桶，收够本轮浇水即可。
+def ensure_water(page, dry: int, args=None, dry_total: int | None = None) -> dict:
+    """按缺口取水：缺水时先领取送水工的水，再去收水桶，收够本轮浇水即可。
 
-    返回最终水滴状态；本轮无缺口时只记录状态，不发请求。
+    dry 是本轮实际要浇的块数（整排）；dry_total 是全部缺水块数（含零散不足一排的），
+    只用于判断「是否缺水」：缺水就立即领送水工的水，不缺水则等到时段结束前再领。
     """
-    claim_free_water(page, args)
+    dry = max(0, int(dry or 0))
+    total_dry = max(0, int(dry_total if dry_total is not None else dry))
     st = _state(page)
     if not st.get("ok"):
         return st
-    dry = max(0, int(dry or 0))
+    water = int(st.get("water", 0))
+    # 缺水：先领送水工的水；不缺水：只在时段结束前领取（避免水满溢出）
+    claim_free_water(page, args, urgent=total_dry > water)
+    st = _state(page)
+    if not st.get("ok"):
+        return st
     water = int(st.get("water", 0))
     need = dry - water
     want_ad = bool(getattr(args, "water_ad", True)) if args is not None else True
@@ -485,6 +545,11 @@ def ensure_water(page, dry: int, args=None) -> dict:
             limit_note = "地图暂无可用水桶"
             core.log(f"取水：地图暂无可用水桶（下一桶约 {st.get('bucketNextCd')} 秒），"
                      f"本轮先按现有水滴浇水，剩余缺口下轮再补")
+            break
+        if _keep_ad_bucket(st, args):
+            limit_note = "下一桶触发30滴广告，留给人工领取"
+            core.log(f"取水：下一桶（今日第 {int(st.get('bucketToday', 0)) + 1} 桶）"
+                     f"会触发 30 滴广告，按设置留给人工领取，本轮停止收桶")
             break
 
         water_before = water
@@ -546,7 +611,10 @@ def take_request() -> bool:
 
 
 def collect_buckets(page, args=None) -> dict:
-    """手动收桶：不按缺水缺口，收光当前地图水桶；广告框照常自动领 +30 滴"""
+    """手动收桶：不按缺水缺口，收光当前地图水桶；广告框照常自动领 +30 滴。
+
+    开启 water.keep_ad 时，下一桶会触发 30 滴广告则停止收桶，把该桶留给人工领取。
+    """
     want_ad = bool(getattr(args, "water_ad", True)) if args is not None else True
     st = _state(page)
     if not st.get("ok"):
@@ -592,6 +660,11 @@ def collect_buckets(page, args=None) -> dict:
         if int(st.get("buckets", 0)) <= 0:
             limit_note = "地图暂无可用水桶"
             core.log(f"手动收桶：地图暂无可用水桶（下一桶约 {st.get('bucketNextCd')} 秒）")
+            break
+        if _keep_ad_bucket(st, args):
+            limit_note = "下一桶触发30滴广告，留给人工领取"
+            core.log(f"手动收桶：下一桶（今日第 {int(st.get('bucketToday', 0)) + 1} 桶）"
+                     f"会触发 30 滴广告，按设置留给人工领取，本轮停止")
             break
 
         water_before = int(st.get("water", 0))

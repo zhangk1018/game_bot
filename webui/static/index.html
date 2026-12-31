@@ -252,6 +252,8 @@
   .stat b{display:block;font-size:17px;font-weight:600}
   .stat small{color:var(--text-faint);font-size:11px}
   .lastline{font-size:11px;color:var(--text-faint);margin-top:8px;word-break:break-all;line-height:1.5}
+  /* 加成状态：花艺售卖/顾客订单/居民订单卡片上的到期倒计时或“需看广告”提示 */
+  .bonus-note{font-size:11px;color:var(--accent);margin-top:6px;line-height:1.5}
   /* ---------- 日志 ---------- */
   .logs{height:22vh;min-height:150px;border-top:1px solid var(--line);
     background:linear-gradient(180deg,#0c1410,#0a110d);display:flex;flex-direction:column}
@@ -416,9 +418,10 @@ var FEAST = {};             // 巧手烹糕状态（来自 feast_state.json）
 var SPOOL = {};             // 梳丝引线自动游玩状态（来自 spool_auto.py）
 var MEOW = {};              // 喵铺消消自动游玩状态（来自 meow_shop.py）
 var ANT = {};               // 行蚁搬画自动游玩状态（来自 ant_moving.py）
+var TIDY = {};              // 巧理花庭自动游玩状态（来自 tidy_room.py）
 var SHARE = {};             // 分享奖励统计快照（来自 logs/share_reward_state.json）
 var LAND_TOTAL = 0;         // 当前已拥有地块总数（来自 land_state.json）
-var SPEED_STATE = {};       // 加速卡状态：今日全部加速已用次数 + 拥有张数
+var SPEED_STATE = {};       // 加速卡状态：拥有张数与账户余额
 var CLEAN = {};             // Chrome 配置目录占用统计
 var CLEAN_RESULT = '';      // 最近一次清理结果
 var STATE = {running:false, pid:0, uptime:0, stats:{}};
@@ -492,7 +495,6 @@ function init(){
                withTimeout(fetchJSON('/api/flowers'), 3000),
                withTimeout(fetchJSON('/api/state'), 3000),
                withTimeout(fetchJSON('/api/water'), 3000),
-               withTimeout(fetchJSON('/api/shop/gift'), 3000),
                withTimeout(fetchJSON('/api/pearl/free'), 3000),
                withTimeout(fetchJSON('/api/pearl/hire'), 3000),
                withTimeout(fetchJSON('/api/welfare'), 3000),
@@ -502,12 +504,13 @@ function init(){
                withTimeout(fetchJSON('/api/meow/status'), 3000),
                withTimeout(fetchJSON('/api/cleanup'), 3000),
                withTimeout(fetchJSON('/api/guild/state'), 3000),
-               withTimeout(fetchJSON('/api/ant/status'), 3000)])
+               withTimeout(fetchJSON('/api/ant/status'), 3000),
+               withTimeout(fetchJSON('/api/tidyroom/status'), 3000)])
     .then(function(res){
       var cfgRes = res[0], flowerRes = res[1], stateRes = res[2], waterRes = res[3],
-          shopRes = res[4], pearlFreeRes = res[5], hireRes = res[6], welfareRes = res[7],
-          racksRes = res[8], feastRes = res[9], spoolRes = res[10], meowRes = res[11],
-          cleanRes = res[12], guildRes = res[13], antRes = res[14];
+          pearlFreeRes = res[4], hireRes = res[5], welfareRes = res[6],
+          racksRes = res[7], feastRes = res[8], spoolRes = res[9], meowRes = res[10],
+          cleanRes = res[11], guildRes = res[12], antRes = res[13], tidyRes = res[14];
       if (!cfgRes || !cfgRes.config){
         toast('读取配置失败，请刷新页面重试');
         return;
@@ -522,7 +525,6 @@ function init(){
       COUNTS = (flowerRes && flowerRes.counts) || {};
       FLOWER_UPDATED = (flowerRes && flowerRes.updated_at) || '';
       WATER = (waterRes && waterRes.water) || {};
-      SHOP_GIFT = (shopRes && shopRes.gift) || {};
       PEARL_FREE = (pearlFreeRes && pearlFreeRes.free) || {};
       PEARL_HIRE = (hireRes && hireRes.hire) || {};
       PEARL_PLACES = (pearlFreeRes && pearlFreeRes.places) || {};
@@ -534,6 +536,7 @@ function init(){
       SPOOL = spoolRes || {};
       MEOW = meowRes || {};
       ANT = antRes || {};
+      TIDY = tidyRes || {};
       CLEAN = cleanRes || {};
       LAND_TOTAL = Number(cfgRes.land_total) || 0;
       renderTabs();
@@ -548,7 +551,6 @@ function init(){
       pollEvery(pollCustomerState, 5000);
       pollEvery(pollRaceState, 5000);
       pollEvery(pollGardenUsage, 5000);
-      pollEvery(pollShopGift, 10000);
       pollEvery(pollWelfare, 10000);
       pollEvery(pollRacks, 10000);
       pollEvery(pollPearlFree, 10000);
@@ -558,11 +560,13 @@ function init(){
       pollEvery(pollSpool, 30000);
       pollEvery(pollMeow, 30000);
       pollEvery(pollAnt, 30000);
+      pollEvery(pollTidy, 30000);
       pollEvery(pollShareStatus, 10000);
       // 上面这几个接口可能因为超时先拿到 null，这里立刻补拉一次，数据到了自动刷新
       pollSpool();
       pollMeow();
       pollAnt();
+      pollTidy();
       pollShareStatus();
 
       pollEvery(loadSpeedState, 5000);
@@ -570,7 +574,8 @@ function init(){
       // 唤醒 8 次，叠加 5 秒级轮询和日志流，浏览器一忙点击就发钝
       pollEvery(function(){
         tickNextRound();
-        updateResidentBonusDom();
+        updateBonusNoteDom();
+        updateResidentTypeDom();
         updateShopGiftDom();
         updateWelfareDom();
         updateRacksDom();
@@ -686,9 +691,6 @@ function statusText(m){
       ? ('配置目录 ' + fmtSize(CLEAN.total || 0) + ' · 可清理 ' + fmtSize(CLEAN.cleanable || 0))
       : '清理 Chrome 配置目录缓存（不动登录数据）';
   }
-  if (m.id === 'welfare'){
-    return '手动领取 · 每小时恢复 1 次，最多存 8 次';
-  }
   if (m.custom === 'racks'){
     return racksStatusText();
   }
@@ -704,6 +706,9 @@ function statusText(m){
   }
   if (m.custom === 'antmoving'){
     return antStatusText();
+  }
+  if (m.custom === 'tidyroom'){
+    return tidyStatusText();
   }
   if (m.id === 'pearls'){
     return pearlsStatusText();
@@ -734,7 +739,7 @@ function render(){
   }).map(cardHtml).join('');
   SCHEMA.forEach(syncConditionals);
   updateWaterDom();
-  updateResidentBonusDom();
+  updateResidentTypeDom();
   updateLayoutSum();
   updateSpeedDom();
 }
@@ -797,8 +802,7 @@ function homeHtml(){
         '</div>' +
         gardenUsageHtml() +
         '<div class="card-action">' +
-          '<button class="btn mini primary" id="ripenAllBtn" data-role="garden-ripen" data-mode="all" title="看广告全部加速（每天 6 次），不消耗加速卡">全部加速卡</button>' +
-          '<button class="btn mini primary" id="ripenCardBtn" data-role="garden-ripen" data-mode="card" title="对每块已种鲜花使用加速卡催熟">加速卡</button>' +
+          '<button class="btn mini primary" id="ripenCardBtn" data-role="garden-ripen" title="对每块已种鲜花使用加速卡催熟">加速卡</button>' +
         '</div>' +
       '</div>' +
     '</div>' +
@@ -824,14 +828,6 @@ function homeHtml(){
         '</div>' +
         '<div class="claim-grid">' +
           '<div class="claim-row">' +
-            '<button class="btn mini primary" data-role="shop-gift">商城领元宝</button>' +
-            '<span class="home-sub" id="shopGiftStatus">' + esc(shopGiftText()) + '</span>' +
-          '</div>' +
-          '<div class="claim-row">' +
-            '<button class="btn mini primary" data-role="pearl-free">免费珍珠领取</button>' +
-            '<span class="home-sub" id="pearlFreeStatus">' + esc(pearlFreeText()) + '</span>' +
-          '</div>' +
-          '<div class="claim-row">' +
             '<button class="btn mini primary" data-role="pearl-hire"' +
               (pearlHireClaimedToday() ? ' disabled' : '') + '>领取雇佣书</button>' +
             '<span class="home-sub" id="pearlHireStatus">' + esc(pearlHireText()) + '</span>' +
@@ -850,11 +846,6 @@ function updateSpeedDom(){
   var d = new Date();
   var ymd = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') +
             '-' + String(d.getDate()).padStart(2, '0');
-  var used = (s.date === ymd) ? Number(s.share_used || 0) : 0;
-  var limit = Number(s.share_limit || 6);
-  var left = Math.max(0, limit - used);
-  var a = document.getElementById('ripenAllBtn');
-  if (a) a.textContent = '全部加速卡（剩 ' + left + '/' + limit + '）';
   var c = document.getElementById('ripenCardBtn');
   if (c) c.textContent = '加速卡（' + Number(s.card_num || 0) + ' 张）';
   // 每日领取卡上的账户余额
@@ -897,19 +888,12 @@ function cardHtml(m){
            : m.custom === 'spool' ? spoolHtml()
            : m.custom === 'meow' ? meowHtml()
            : m.custom === 'antmoving' ? antHtml()
+           : m.custom === 'tidyroom' ? tidyHtml()
            : m.custom === 'guild' ? guildHtml() + paramsHtml(m)
            : m.custom === 'package' ? packageHtml()
            : m.custom === 'cleanup' ? cleanupHtml()
-           : m.custom === 'welfare' ? welfareHtml()
            : m.custom === 'racks' ? racksHtml() + paramsHtml(m)
-           : m.custom === 'residents' ? paramsHtml(m,
-               '<div class="card-action">' +
-                 '<button class="btn mini primary" data-role="resident-bonus">看广告得加成</button>' +
-                 '<span id="residentBonusStatus" style="font-size:12px;color:var(--text-faint);align-self:center">加成：—</span>' +
-               '</div>' +
-               '<div class="lastline" id="residentAdGain"' +
-                 (residentAdGainText() ? '' : ' style="display:none"') + '>' +
-                 esc(residentAdGainText()) + '</div>')
+           : m.custom === 'residents' ? paramsHtml(m)
            : m.id === 'shareReward' ? paramsHtml(m,
                '<div class="lastline" id="shareStatus" style="display:block">' +
                  esc(shareStatusText()) + '</div>')
@@ -918,8 +902,7 @@ function cardHtml(m){
            : m.id === 'race' ? raceAutoTakeHtml() + raceHtml() + paramsHtml(m)
            : m.id === 'garden' ? gardenUsageHtml() + paramsHtml(m,
                '<div class="card-action">' +
-                 '<button class="btn mini primary" id="ripenAllBtn" data-role="garden-ripen" data-mode="all" title="看广告全部加速（每天 6 次），不消耗加速卡">全部加速卡</button>' +
-                 '<button class="btn mini primary" id="ripenCardBtn" data-role="garden-ripen" data-mode="card" title="对每块已种鲜花使用加速卡催熟">加速卡</button>' +
+                 '<button class="btn mini primary" id="ripenCardBtn" data-role="garden-ripen" title="对每块已种鲜花使用加速卡催熟">加速卡</button>' +
                '</div>')
            : paramsHtml(m);
   return '' +
@@ -933,6 +916,7 @@ function cardHtml(m){
           ' data-role="enable"><span class="slider"></span></label>') +
       '</div>' +
       '<div class="card-status">' + (paused ? LIMIT_PAUSED_TEXT : statusText(m)) + '</div>' +
+      bonusNoteHtml(m) +
       body +
     '</div>';
 }
@@ -956,8 +940,30 @@ function freeWaterText(w){
   return '送水人：' + parts.join(' · ') + '（每次 +' + (w.free_reward || 30) + ' 滴）';
 }
 
+function waterAdInfo(w){
+  w = w || {};
+  var adv = (w.adv_list || []).map(Number).filter(function(x){ return !isNaN(x); });
+  var today = Number(w.bucket_today || 0);
+  var used = Number(w.share_cnt || 0);
+  var limit = Number(w.ad_limit || 0);
+  var exhausted = limit > 0 && used >= limit;
+  return {adv: adv, today: today, next: today + 1, used: used, limit: limit,
+          exhausted: exhausted, isNext: !exhausted && adv.indexOf(today + 1) >= 0};
+}
+
+function waterAdText(w){
+  var a = waterAdInfo(w);
+  if (!a.adv.length) return '30滴广告桶：—';
+  if (a.exhausted) return '30滴广告桶：' + a.adv.join('、') + '（今日广告次数已用完）';
+  if (a.isNext) return '30滴广告桶：今日第 ' + a.next + ' 桶为 30 滴广告水，已暂停自动收取，请人工领取';
+  var left = a.adv.filter(function(x){ return x > a.today; });
+  return '30滴广告桶：' + (left.length ? ('下一处第 ' + left[0] + ' 桶') : '今日已全部领完') +
+         '（已领 ' + a.used + '/' + (a.limit || 6) + '）';
+}
+
 function waterHtml(){
   var w = WATER || {};
+  var ai = waterAdInfo(w);
   function cell(id, label, val, sub){
     return '<div><b id="' + id + '">' + (val === undefined ? '—' : val) + '</b>' +
            '<small>' + label + (sub ? ' ' + sub : '') + '</small></div>';
@@ -975,8 +981,11 @@ function waterHtml(){
         (w.updated_at ? ('更新于 ' + w.updated_at + ' · 下一桶 ' + (w.bucket_next_cd === undefined ? '—' : w.bucket_next_cd + 's')) : '暂无数据') +
       '</div>' +
       '<div class="lastline" id="wFree">' + freeWaterText(w) + '</div>' +
+      '<div class="lastline" id="wAdPos">' + esc(waterAdText(w)) + '</div>' +
       '<div class="card-action">' +
-        '<button class="btn mini primary" data-role="water-collect">收取水桶</button>' +
+        '<button class="btn mini primary" data-role="water-collect"' +
+          (ai.isNext ? ' disabled title="下一桶为30滴广告水，请人工领取"' : '') + '>' +
+          (ai.isNext ? '下一桶需人工领取' : '收取水桶') + '</button>' +
       '</div>' +
       '<div class="lastline" id="wNote">' + (w.note || '') + '</div>' +
     '</div>';
@@ -998,6 +1007,15 @@ function updateWaterDom(){
   }
   var free = document.getElementById('wFree');
   if (free) free.textContent = freeWaterText(w);
+  var adPos = document.getElementById('wAdPos');
+  if (adPos) adPos.textContent = waterAdText(w);
+  var btn = document.querySelector('.card[data-id="water"] [data-role="water-collect"]');
+  var ai = waterAdInfo(w);
+  if (btn){
+    btn.disabled = !!ai.isNext;
+    btn.textContent = ai.isNext ? '下一桶需人工领取' : '收取水桶';
+    btn.title = ai.isNext ? '下一桶为30滴广告水，请人工领取' : '';
+  }
   var note = document.getElementById('wNote');
   if (note) note.textContent = w.note || '';
   var card = grid.querySelector('.card[data-id="water"]');
@@ -1015,37 +1033,34 @@ function pollWater(){
   }).catch(function(){});
 }
 
-function residentBonusText(){
+/* ---- 加成状态：有效时在相关卡片上显示到期倒计时，无效时提示需看广告 ---- */
+function bonusLeftSec(){
   var b = RESIDENT_BONUS || {};
-  if (b.bot_running === false) return '加成：挂机未运行';
-  if (b.ok === false) return '加成：未知';
-  if (b.active){
-    var left = b.endTime ? Math.round((b.endTime - Date.now()) / 1000) : (b.remainSec || 0);
-    left = Math.max(0, left);
-    if (left > 0) return '剩余 ' + fmtHMS(left);
-    return '加成：已结束';
+  var end = Number(b.endTime || 0);            // 毫秒时间戳
+  if (end > 0) return Math.max(0, Math.round((end - Date.now()) / 1000));
+  return Math.max(0, Number(b.remainSec || 0));
+}
+function bonusValid(){
+  var b = RESIDENT_BONUS || {};
+  return b.ok !== false && !!b.active && bonusLeftSec() > 0;
+}
+function bonusNoteText(){
+  return bonusValid() ? ('加成到期时间 ' + fmtHMS(bonusLeftSec())) : '加成到期需看广告';
+}
+/* 花艺售卖、顾客订单、普通居民单三张卡片受加成影响，统一挂一个提示位 */
+function bonusNoteHtml(m){
+  if (m.custom === 'racks' || m.id === 'orders' || m.custom === 'residents'){
+    return '<div class="bonus-note" data-role="bonus-note">' + esc(bonusNoteText()) + '</div>';
   }
-  return b.updated_at ? '加成：未生效' : '加成：—';
+  return '';
 }
-
-function residentAdGainText(){
-  var ad = (RESIDENT_BONUS && RESIDENT_BONUS.ad) || {};
-  var d = new Date();
-  var ymd = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') +
-            '-' + String(d.getDate()).padStart(2, '0');
-  var today = (ad.today_date === ymd) ? Number(ad.today_gain || 0) : 0;
-  // 今天没统计到广告元宝就不显示这一行
-  return today > 0 ? ('普通居民单看广告领元宝：' + today) : '';
-}
-
-function updateResidentBonusDom(){
-  var el = document.getElementById('residentBonusStatus');
-  if (el) el.textContent = residentBonusText();
-  var adEl = document.getElementById('residentAdGain');
-  if (adEl){
-    var txt = residentAdGainText();
-    adEl.textContent = txt;
-    adEl.style.display = txt ? '' : 'none';
+function updateBonusNoteDom(){
+  var nodes = document.querySelectorAll('[data-role="bonus-note"]');
+  if (!nodes.length) return;
+  var txt = bonusNoteText(), ok = bonusValid();
+  for (var i = 0; i < nodes.length; i++){
+    nodes[i].textContent = txt;
+    nodes[i].style.color = ok ? 'var(--accent)' : 'var(--warn)';
   }
 }
 
@@ -1053,11 +1068,23 @@ function pollResidentBonus(){
   fetchJSON('/api/residents/bonus').then(function(j){
     if (!j || !j.ok) return;
     RESIDENT_BONUS = j;
-    updateResidentBonusDom();
+    updateBonusNoteDom();
   }).catch(function(){});
 }
 
+function residentTypeStopLeft(kind){
+  var s = RESIDENT_STATE || {};
+  var until = Number((s.stopped || {})[kind] || 0);
+  return until > 0 ? Math.max(0, Math.round(until - Date.now() / 1000)) : 0;
+}
+function residentTypeStopped(kind){
+  return residentTypeStopLeft(kind) > 0;
+}
+
 function residentTypeCount(kind){
+  if (residentTypeStopped(kind)){
+    return '需看广告 ' + fmtHMS(residentTypeStopLeft(kind));
+  }
   var s = RESIDENT_STATE || {};
   var counts = s.counts || {}, limits = s.limits || {};
   if (counts[kind] === undefined) return '今日 —';
@@ -1077,12 +1104,21 @@ function updateResidentTypeDom(){
   document.querySelectorAll('[data-count-for]').forEach(function(el){
     var kind = el.dataset.countFor;
     var full = residentTypeFull(kind);
+    var stop = residentTypeStopped(kind);
     el.textContent = residentTypeCount(kind);
-    el.classList.toggle('limit', full);
+    el.classList.toggle('limit', full || stop);
     var chip = el.parentElement && el.parentElement.querySelector('.mchip');
     if (chip){
-      chip.classList.toggle('limit', full);
-      chip.title = full ? '今日已达上限，暂停处理至次日 00:00' : '';
+      chip.classList.toggle('limit', full || stop);
+      // 因需看广告暂停的类型：勾选去掉（人工看完广告后自动恢复）
+      var box = chip.closest('.chips');
+      if (box){
+        var arr = (modCfg(box.dataset.id) || {})[box.dataset.key] || [];
+        chip.classList.toggle('active', !stop && arr.indexOf(kind) >= 0);
+      }
+      chip.title = stop
+        ? '订单需看广告，已暂停该类型（其它类型继续）；人工看完广告后自动恢复'
+        : (full ? '今日已达上限，暂停处理至次日 00:00' : '');
     }
   });
 }
@@ -1324,13 +1360,6 @@ function updateWelfareDom(){
   for (var j = 0; j < btns.length; j++){
     if (btns[j].dataset.busy !== '1') btns[j].disabled = empty;
   }
-}
-function welfareHtml(){
-  return '<div class="card-body"><div class="card-action">' +
-    '<button class="btn mini primary" data-role="welfare-draw">抽奖</button>' +
-    '<span style="font-size:12px;color:var(--text-faint);align-self:center" data-role="welfare-status">' +
-    esc(welfareStatusText()) + '</span>' +
-    '</div></div>';
 }
 function pollWelfare(){
   fetchJSON('/api/welfare').then(function(j){
@@ -1905,6 +1934,82 @@ function antAction(action, btn){
   });
 }
 
+/* ================= 巧理花庭（游戏） ================= */
+
+function tidyStatusText(){
+  var s = TIDY || {};
+  if (!s.ok) return '未就绪';
+  if (s.running){
+    var txt = '运行中';
+    if (s.games_plan) txt += ' · 第 ' + Math.min((s.games_done || 0) + 1, s.games_plan) + '/' + s.games_plan + ' 局';
+    else if (s.games_done) txt += ' · 已完成 ' + s.games_done + ' 局';
+    if (s.mapId) txt += ' · 第 ' + s.mapId + ' 张图';
+    if (s.remain !== undefined && s.remain !== null) txt += ' · 剩余 ' + s.remain + ' 件';
+    if (s.score) txt += ' · 本局 ' + s.score + ' 分';
+    if (s.vit !== undefined && s.vit !== null) txt += ' · 体力 ' + s.vit;
+    if (s.note) txt += ' · ' + s.note;
+    return txt;
+  }
+  var out = '未开始';
+  if (s.games_done) out = '已完成 ' + s.games_done + ' 局';
+  if (s.tot) out += ' · 总分 ' + s.tot;
+  if (s.note) out += ' · ' + s.note;
+  if (s.vit !== undefined && s.vit !== null) out += ' · 体力 ' + s.vit;
+  return out;
+}
+
+function tidyHtml(){
+  return '' +
+    '<div class="field full" style="flex-direction:row;align-items:center;gap:8px;flex-wrap:wrap">' +
+      '<button class="btn mini primary" data-role="tidy-start">开始</button>' +
+      '<button class="btn mini" data-role="tidy-stop">停止</button>' +
+      '<label style="font-size:12px;color:var(--text-faint)">局数 ' +
+        '<input id="tidyGames" type="number" min="0" max="99" value="0" title="0 = 体力用完为止" ' +
+        'style="width:56px;margin-left:4px;padding:2px 4px;border-radius:4px;border:1px solid var(--border);background:transparent;color:inherit">' +
+      '</label>' +
+      '<span id="tidyStatus" style="font-size:12px;color:var(--text-faint)">' + esc(tidyStatusText()) + '</span>' +
+    '</div>' +
+    '<div style="font-size:11px;color:var(--text-faint);margin-top:6px;line-height:1.5">' +
+      '开始前请先在首页停掉挂机进程（两边会抢着操作游戏页）；点「停止」会先结算当前这张图再退出。' +
+    '</div>';
+}
+
+function updateTidyDom(){
+  var el = document.getElementById('tidyStatus');
+  if (el) el.textContent = tidyStatusText();
+  var head = document.querySelector(".card[data-id='tidyroom'] .card-status");
+  var m = moduleById('tidyroom');
+  if (head && m) head.textContent = statusText(m);
+}
+
+function pollTidy(){
+  fetchJSON('/api/tidyroom/status').then(function(j){
+    if (!j) return;
+    TIDY = j;
+    updateTidyDom();
+  }).catch(function(){});
+}
+
+function tidyAction(action, btn){
+  if (btn){ btn.disabled = true; btn.dataset.busy = '1'; }
+  var body = '{}';
+  if (action === 'start'){
+    var inp = document.getElementById('tidyGames');
+    body = JSON.stringify({games: inp ? Math.max(0, Number(inp.value) || 0) : 0});
+  }
+  fetchJSON('/api/tidyroom/' + action, {method: 'POST', body: body}).then(function(j){
+    if (btn){ btn.disabled = false; btn.dataset.busy = '0'; }
+    toast(j.ok ? (j.msg || (action === 'stop' ? '已停止' : '已开始')) : ('失败：' + (j.error || '未知错误')));
+    TIDY = j.ok ? j : {ok: false, note: j.error};
+    updateTidyDom();
+    setTimeout(pollTidy, 1500);
+    setTimeout(pollTidy, 5000);
+  }).catch(function(err){
+    if (btn){ btn.disabled = false; btn.dataset.busy = '0'; }
+    toast('失败：' + err);
+  });
+}
+
 function spoolAction(action, btn){
   if (btn){ btn.disabled = true; btn.dataset.busy = '1'; }
   fetchJSON('/api/spool/' + action, {method: 'POST', body: '{}'}).then(function(j){
@@ -2052,13 +2157,17 @@ function fieldHtml(m, p){
     var chips = (p.items || []).map(function(it){
       var on = it.supported !== false;
       var active = (v || []).indexOf(it.value) >= 0;
+      // 订单类型因需看广告被暂停：勾选去掉，并显示原因
+      var stop = p.show_counts && residentTypeStopped(it.value);
       var title = on ? '' : (it.note || '已列入开发计划，当前不会自动执行');
-      var chip = '<span class="mchip' + (active ? ' active' : '') + (on ? '' : ' dev') +
+      if (stop) title = '订单需看广告，已暂停该类型（其它类型继续）；人工看完广告后自动恢复';
+      var chip = '<span class="mchip' + (active && !stop ? ' active' : '') + (on ? '' : ' dev') +
+        (stop ? ' limit' : '') +
         '" data-value="' + it.value + '" data-supported="' + (on ? 1 : 0) +
         '" title="' + title + '">' + it.label + (on ? '' : ' · 开发中') + '</span>';
       if (!p.show_counts) return chip;
       return '<span class="rt-item">' + chip +
-        '<small class="rt-count' + (residentTypeFull(it.value) ? ' limit' : '') +
+        '<small class="rt-count' + (residentTypeFull(it.value) || stop ? ' limit' : '') +
         '" data-count-for="' + it.value + '">' + esc(residentTypeCount(it.value)) + '</small></span>';
     }).join('');
     return '<div class="field full"' + show + '><label>' + p.label + '</label>' +
@@ -2254,34 +2363,16 @@ grid.addEventListener('click', function(e){
   }
   if (e.target.dataset.role === 'garden-ripen'){
     var gbtn = e.target;
-    var gmode = gbtn.dataset.mode === 'card' ? 'card' : 'all';
     gbtn.disabled = true;
     fetchJSON('/api/garden/ripen', {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({mode: gmode})
+      body: JSON.stringify({})
     }).then(function(j){
       gbtn.disabled = false;
       toast(j.ok ? (j.msg || '已提交') : ('提交失败：' + (j.error || '未知错误')));
     }).catch(function(err){
       gbtn.disabled = false;
-      toast('提交失败：' + err);
-    });
-    return;
-  }
-  if (e.target.dataset.role === 'shop-gift'){
-    var sbtn = e.target;
-    sbtn.disabled = true;
-    sbtn.dataset.busy = '1';
-    fetchJSON('/api/shop/gift', {method: 'POST', body: '{}'}).then(function(j){
-      sbtn.disabled = false;
-      sbtn.dataset.busy = '0';
-      toast(j.ok ? (j.msg || '已提交') : ('提交失败：' + (j.error || '未知错误')));
-      setTimeout(pollShopGift, 3000);
-      setTimeout(pollShopGift, 35000);
-    }).catch(function(err){
-      sbtn.disabled = false;
-      sbtn.dataset.busy = '0';
       toast('提交失败：' + err);
     });
     return;
@@ -2300,22 +2391,6 @@ grid.addEventListener('click', function(e){
     }).catch(function(err){
       dbtn.disabled = false;
       dbtn.dataset.busy = '0';
-      toast('提交失败：' + err);
-    });
-    return;
-  }
-  if (e.target.dataset.role === 'pearl-free'){
-    var pbtn = e.target;
-    pbtn.disabled = true;
-    pbtn.dataset.busy = '1';
-    fetchJSON('/api/pearl/free', {method: 'POST', body: '{}'}).then(function(j){
-      pbtn.dataset.busy = '0';
-      toast(j.ok ? (j.msg || '已提交') : ('提交失败：' + (j.error || '未知错误')));
-      setTimeout(pollPearlFree, 3000);
-      setTimeout(pollPearlFree, 35000);
-    }).catch(function(err){
-      pbtn.disabled = false;
-      pbtn.dataset.busy = '0';
       toast('提交失败：' + err);
     });
     return;
@@ -2379,6 +2454,14 @@ grid.addEventListener('click', function(e){
     antAction('stop', e.target);
     return;
   }
+  if (e.target.dataset.role === 'tidy-start'){
+    tidyAction('start', e.target);
+    return;
+  }
+  if (e.target.dataset.role === 'tidy-stop'){
+    tidyAction('stop', e.target);
+    return;
+  }
   if (e.target.dataset.role === 'welfare-draw'){
     var wbtn = e.target;
     wbtn.disabled = true;
@@ -2394,10 +2477,6 @@ grid.addEventListener('click', function(e){
       wbtn.dataset.busy = '0';
       toast('提交失败：' + err);
     });
-    return;
-  }
-  if (e.target.dataset.role === 'resident-bonus'){
-    residentBonus(e.target);
     return;
   }
   if (e.target.dataset.role === 'export-flowers'){
@@ -3078,23 +3157,6 @@ function collectWater(btn){
   });
 }
 
-function residentBonus(btn){
-  if (btn && btn.disabled) return;
-  var old = btn ? btn.textContent : '看广告得加成';
-  if (btn){ btn.disabled = true; btn.textContent = '提交中…'; }
-  fetchJSON('/api/residents/bonus', {method: 'POST', body: '{}'}).then(function(j){
-    if (btn){ btn.disabled = false; btn.textContent = old; }
-    toast(j.ok ? (j.msg || '已提交，挂机将在下一轮看广告领取加成') : ('提交失败：' + (j.error || '未知错误')));
-    if (j.ok){
-      setTimeout(pollResidentBonus, 3000);
-      setTimeout(pollResidentBonus, 10000);
-    }
-  }).catch(function(err){
-    if (btn){ btn.disabled = false; btn.textContent = old; }
-    toast('提交失败：' + err);
-  });
-}
-
 function refreshFlowers(btn){
   if (btn && btn.disabled) return;
   if (btn){ btn.disabled = true; btn.textContent = '统计中…'; }
@@ -3223,7 +3285,7 @@ function renderModFilter(){
   var names = (LOG_MODULES && LOG_MODULES.length) ? LOG_MODULES.slice()
               : ['鲜花种植','我的鲜花','我的水滴','顾客订单','居民订单',
                  '花艺售卖','采集珍珠','公会种植','公会竞赛','福利宝箱',
-                 '我的商城','巧手烹糕','梳丝引线','喵铺消消','弹窗清理',
+                 '巧手烹糕','梳丝引线','喵铺消消','弹窗清理',
                  '自愈','系统','未分类'];
   sel.innerHTML = '<option value="all">所有模块</option>' + names.map(function(n){
     return '<option value="' + n + '">' + n + '</option>';

@@ -178,6 +178,9 @@ _NO_QUAL_TEXT = "没有参赛资格"
 _no_qual_until = 0.0
 # 「自动接取任务」关闭的提示只打一次，避免每轮刷屏
 _auto_take_off_logged = False
+# 夜间只读监测：认领任务变化时才提示一次，避免每轮刷屏
+_night_sig = None
+NIGHT_POLL_SEC = 300.0
 
 
 def _take_cooling(task: dict) -> bool:
@@ -915,6 +918,81 @@ def _do_flower_art(page, vase_id: int, need: int) -> int:
     flowers = "、".join(str(x) for x in (r.get("flowers") or []))
     core.log(f"  [公会竞赛] 花艺制作 {r.get('artId')} × {n} 成功（花瓶 {vase_id}，花材 {flowers}）")
     return n
+
+
+def poll_only(page, args) -> int:
+    """夜间监测：同步认领中的任务与种花需求，不认领新任务；已完成的任务会提交。
+
+    夜间低写入默认暂停整个竞赛模块，会导致在游戏里手动换掉任务后程序一直不知道。
+    这里每 NIGHT_POLL_SEC 读一次任务列表：
+      * 更新控制台「公会竞赛」卡片与 _plant_demand（种花模块夜间也能优先种竞赛鲜花）；
+      * 只放行「提交已完成任务」这一种写请求（避免任务过期白做），
+        认领新任务/升级/制作仍留到白天（或打开「夜间继续公会竞赛」）。
+    """
+    global _next_at, _plant_demand, _night_sig
+    now = time.time()
+    if now < _next_at:
+        return 0
+    if not _gate_window():
+        _next_at = now + NIGHT_POLL_SEC
+        return 0
+    st = page.evaluate(RACE_STATE_JS) or {}
+    if not st.get("ok") or not st.get("raceOpen") or st.get("status") != 2:
+        _next_at = now + NIGHT_POLL_SEC
+        return 0
+    ban = core.check_ban(page)
+    if ban:
+        core.note_ban(ban, "公会竞赛夜间监测")
+        return 0
+    data = page.evaluate(RACE_TASKS_JS, 8000) or {}
+    if not data.get("ok"):
+        _next_at = now + NIGHT_POLL_SEC
+        return 0
+    tasks = data.get("tasks") or []
+    my_uid = data.get("myUid") or 0
+    all_mine = [t for t in tasks if my_uid and t.get("uid") == my_uid]
+    mine = [t for t in all_mine
+            if (t.get("finishCnt") or 0) < (t.get("targetCnt") or 0)]
+    # 已完成的自己任务必须提交，否则任务过期（expireAt）会白做；
+    # 提交是单次写请求，夜间也只对「已完成」的任务放行，不认领新任务
+    for t in all_mine:
+        target = t.get("targetCnt") or 0
+        if target <= 0 or (t.get("finishCnt") or 0) < target:
+            continue
+        if getattr(args, "dry_run", False):
+            core.log(f"  [公会竞赛] 夜间监测：{_task_label(t)} 已完成，dry-run 不提交",
+                     mod="公会竞赛")
+            continue
+        r = page.evaluate(RACE_FINISH_JS, t.get("msId")) or {}
+        if r.get("ok"):
+            core.log(f"  [公会竞赛] 夜间监测：已提交任务 {_task_label(t)}", mod="公会竞赛")
+        else:
+            core.log(f"  [公会竞赛] 夜间监测：提交 {_task_label(t)} 失败："
+                     f"{r.get('err') or '未知错误'}", mod="公会竞赛")
+    demand: dict[int, int] = {}
+    for t in mine:
+        if t.get("type") != FLOWER_TASK_TYPE:
+            continue
+        fid = t.get("flowerId") or 0
+        left = (t.get("targetCnt") or 0) - (t.get("finishCnt") or 0)
+        if fid > 0 and left > 0:
+            demand[fid] = demand.get(fid, 0) + left
+    _plant_demand = demand
+    _write_state(mine=mine, quota=st.get("quota"), status=st.get("status"),
+                 note="夜间监测（仅提交已完成任务，不认领新任务）")
+    sig = tuple(sorted((t.get("msId"), t.get("finishCnt") or 0) for t in mine))
+    if sig != _night_sig:
+        _night_sig = sig
+        if mine:
+            t = mine[0]
+            core.log(f"  [公会竞赛] 夜间监测：认领中的任务 {_task_label(t)}"
+                     f"（{t.get('finishCnt') or 0}/{t.get('targetCnt') or 0}），"
+                     f"已同步种花需求；仅提交已完成任务，不认领新任务", mod="公会竞赛")
+        else:
+            core.log("  [公会竞赛] 夜间监测：当前没有认领中的任务"
+                     "（不认领新任务，白天继续）", mod="公会竞赛")
+    _next_at = now + NIGHT_POLL_SEC
+    return 0
 
 
 def do_race(page, args) -> int:

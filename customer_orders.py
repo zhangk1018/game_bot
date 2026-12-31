@@ -445,6 +445,7 @@ async () => {
 # 触发新订单的节流：没有订单时最多这么久试一次，避免每轮都发请求
 GEN_RETRY_SEC = 60.0
 _last_gen_try = 0.0
+_BONUS_OFF_AT = 0.0        # 加成无效提示节流：30 分钟一次
 
 # 无配方/库存不足的订单短暂冷却，避免每轮重复尝试和刷屏（缺花材的直接拒绝，不进冷却）
 _craft_cooldown: dict[int, float] = {}
@@ -480,7 +481,16 @@ def _reject_one(page, npc: int) -> tuple[bool, str]:
 
 def do_orders(page, args) -> int:
     """遍历当前所有顾客订单，走接口直接「制作交付」，全程不弹窗"""
-    global _last_gen_try
+    global _last_gen_try, _BONUS_OFF_AT
+    # 广告加成无效时整个顾客订单业务停止：不清理、不生成、不交付
+    bonus = resident_orders.read_bonus(page)
+    if not bonus.get("active"):
+        now = time.time()
+        if now - _BONUS_OFF_AT >= 1800:
+            _BONUS_OFF_AT = now
+            core.log(f"顾客订单暂停：广告加成未生效（{bonus.get('reason') or '未知原因'}），"
+                     f"不再自动看广告，等加成恢复后再处理")
+        return 0
     # 先清掉没有订单的残留 NPC：小人会挡着新订单生成，达到每日上限后也要继续清
     if not getattr(args, "dry_run", False) and not core.STOP:
         clean_stale_npcs(page)
@@ -560,15 +570,6 @@ def do_orders(page, args) -> int:
         orders = [o for o in orders if int(o.get("num") or 1) > num_min]
         if not orders:
             return 0
-
-    # 处理顾客单前先确保「广告加成（双倍金币）」有效：无效则先看广告领取；
-    # 加成未恢复前暂停处理顾客单，避免少拿双倍金币
-    bonus = resident_orders.ensure_ad_bonus(
-        page, reason="顾客订单", force=getattr(args, "ad_mode", "auto") != "no")
-    if not bonus.get("active"):
-        core.log(f"顾客订单暂停：广告加成未生效（{bonus.get('reason') or '未知原因'}），"
-                 f"等加成恢复后再处理 {len(orders)} 单")
-        return 0
 
     core.log(f"顾客单：待处理 {len(orders)} 单（npc {[o['npcId'] for o in orders]}）")
     done = 0

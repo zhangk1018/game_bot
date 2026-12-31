@@ -380,8 +380,8 @@ def apply(args, cfg: dict, argv=()) -> None:
     args.night_race = bool(n.get("race", False))
     args.night_rack = bool(n.get("rack", True))
     args.night_daily = bool(n.get("daily", True))
-    args.night_biz = bool(n.get("biz", True))
-    args.night_ads = bool(n.get("ads", True))
+    args.night_pearl = bool(n.get("pearl", True))
+    args.night_frd_steal = bool(n.get("frd_steal", True))
     args.night_game = bool(n.get("game", False))
 
     # 基础
@@ -419,6 +419,8 @@ def apply(args, cfg: dict, argv=()) -> None:
         args.water_drops = bool(w.get("enabled", True))
     if not _cli_given(argv, "--water-ad", "--no-water-ad"):
         args.water_ad = bool(w.get("ad", True))
+    if not _cli_given(argv, "--water-keep-ad", "--no-water-keep-ad"):
+        args.water_keep_ad = bool(w.get("keep_ad", True))
     if not _cli_given(argv, "--water-free", "--no-water-free"):
         args.water_free = bool(w.get("free", True))
 

@@ -1,0 +1,24 @@
+{
+ "running": false,
+ "pid": 0,
+ "phase": "已停止",
+ "note": "体力不足（1 < 5）",
+ "picks": 74,
+ "revives": 0,
+ "games_plan": 0,
+ "games_done": 1,
+ "score": 13500,
+ "tot": 66000,
+ "vit": 1,
+ "updated_at": "2026-12-31 21:04:24",
+ "box": 105,
+ "mode": 1,
+ "mapId": 5006,
+ "remain": 110,
+ "last_result": {
+  "score": 18300,
+  "r1": 122,
+  "r2": 49,
+  "clear": true
+ }
+}

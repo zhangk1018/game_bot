@@ -24,9 +24,8 @@ CONFIG_FILE = Path(__file__).resolve().parent / "config.json"
 LAND_STATE_FILE = Path(__file__).resolve().parent / "land_state.json"
 # 当前地块使用情况：按鲜花品种汇总地块数、成熟时间与最早剩余时间（控制台展示）
 LAND_USAGE_FILE = Path(__file__).resolve().parent / "land_usage_state.json"
-# 加速卡相关状态：今日全部加速已用次数 + 拥有的加速卡张数（控制台展示）
+# 加速卡状态文件：只需记录拥有的加速卡张数（控制台展示）
 SPEED_STATE_FILE = Path(__file__).resolve().parent / "garden_speed_state.json"
-SPEED_SHARE_LIMIT = 6       # 全部加速（看广告养花视频加速）每天 6 次
 # 账户余额：金币(11)、元宝(1)、加速卡(1001)、花坊币(1002)、珍珠(1006)
 ACCOUNT_JS = """
 () => {
@@ -52,17 +51,7 @@ SCENE_JS = """
   return { ok: true, atHome: scenes.indexOf('PHomeScene') >= 0, loading, scenes };
 }
 """
-# 今日「全部加速卡」已用次数：c_share id=3（sharingPlantSpeed），shareCnt 每天归零
-SHARE_USED_JS = """
-() => {
-  try {
-    const W = document.getElementById('game-iframe').contentWindow;
-    const mb = W.G.shareMgr.getMb(3);
-    return { ok: !!mb, cnt: Number((mb && mb.shareCnt) || 0) };
-  } catch (e) { return { ok: false }; }
-}
-"""
-# 控制台「立即成熟」按钮：写请求文件，由挂机下一轮执行（内容 {"at": 时间戳, "mode": "all"/"card"}）
+# 控制台「加速卡」按钮：写请求文件，由挂机下一轮用加速卡把已种鲜花全部催熟
 RIPEN_REQUEST_FILE = Path(__file__).resolve().parent / "ripen.request"
 # 控制台「地块使用-加速」按钮：写请求文件，由挂机下一轮用加速卡催熟指定品种
 FLOWER_SPEED_REQUEST_FILE = Path(__file__).resolve().parent / "garden_flower_speed.request"
@@ -118,11 +107,6 @@ _FREE_SPLIT_LOGGED = False
 # 免费加速最小间隔：每 30 秒一轮都触发会让服务端看到远超人类的操作频率
 FREE_GAP_SEC = 60.0
 _last_free_ts = 0.0
-
-# 「全部加速（看广告）」限流：游戏本身每天只有少数几次，狂点会被判第三方工具
-RIPEN_AD_DAILY_MAX = 6
-RIPEN_AD_GAP_SEC = 60.0     # 两次之间至少间隔 60 秒（与人工连续使用全熟卡的节奏一致）
-_ripen_ad = {"date": "", "count": 0, "last": 0.0}
 
 
 def _prune_race_lands(lands: list[dict], race_lands: dict[str, int]) -> None:
@@ -299,36 +283,14 @@ def _write_speed_state(update: dict) -> None:
         core.log(f"加速卡状态写入失败：{e}")
 
 
-def note_share_used(n: int = 1) -> None:
-    """全部加速（看广告）成功一次，累计今日已用次数"""
-    prev = read_speed_state()
-    today = time.strftime("%Y-%m-%d")
-    used = int(prev.get("share_used") or 0) if prev.get("date") == today else 0
-    used = min(SPEED_SHARE_LIMIT, used + n)
-    _write_speed_state({"date": today, "share_used": used,
-                        "share_limit": SPEED_SHARE_LIMIT,
-                        "card_num": int(prev.get("card_num") or 0)})
-
-
 def sync_speed_state(page) -> None:
-    """同步账户余额（金币/元宝/加速卡/花坊币/珍珠）与今日全部加速已用次数。
-
-    已用次数以游戏侧 `shareMgr.getMb(3).shareCnt` 为准（手机端用过的也算进来），
-    读不到时退回本地累计值；跨天时游戏计数会自然归零。
-    """
+    """同步账户余额（金币/元宝/加速卡/花坊币/珍珠），供控制台展示。"""
     try:
         acc = page.evaluate(ACCOUNT_JS) or {}
     except Exception:
         acc = {}
-    try:
-        sb = page.evaluate(SHARE_USED_JS) or {}
-    except Exception:
-        sb = {}
     prev = read_speed_state()
     today = time.strftime("%Y-%m-%d")
-    used = int(prev.get("share_used") or 0) if prev.get("date") == today else 0
-    if sb.get("ok"):
-        used = max(0, min(SPEED_SHARE_LIMIT, int(sb.get("cnt") or 0)))
     # 读不到余额时保留上一次的值，避免断线瞬间显示成 0
     ok = bool(acc.get("ok"))
     def _num(key, fallback_key):
@@ -341,11 +303,10 @@ def sync_speed_state(page) -> None:
     flower_coin = _num("flowerCoin", "flower_coin")
     pearl = _num("pearl", "pearl")
     if (prev.get("date") != today or prev.get("card_num") != card
-            or prev.get("share_used") != used or prev.get("coin") != coin
+            or prev.get("coin") != coin
             or prev.get("yuanbao") != yuanbao or prev.get("flower_coin") != flower_coin
             or prev.get("pearl") != pearl):
-        _write_speed_state({"date": today, "share_used": used,
-                            "share_limit": SPEED_SHARE_LIMIT, "card_num": card,
+        _write_speed_state({"date": today, "card_num": card,
                             "coin": coin, "yuanbao": yuanbao,
                             "flower_coin": flower_coin, "pearl": pearl})
 
@@ -646,27 +607,6 @@ def sync_live_stats(page, target: int | None = None) -> dict:
     return out
 
 
-def water_batch_count(dry_count: int, water: int | None) -> int:
-    """本轮可浇水的块数：取 min(缺水, 水滴)。
-
-    浇水是 1 滴/块，不受种植「4 块一组」的分组限制；水滴不够时先浇能浇的块数，
-    其余下轮再补，不阻塞主循环。
-    """
-    try:
-        dry_count = max(0, int(dry_count or 0))
-    except (TypeError, ValueError):
-        return 0
-    if dry_count <= 0:
-        return 0
-    if water is None:
-        return dry_count
-    try:
-        water = max(0, int(water))
-    except (TypeError, ValueError):
-        return dry_count
-    return min(dry_count, water)
-
-
 def land_no(land: dict) -> int:
     """地号：land12 → 12，用于按地号从小到大安排空地"""
     digits = "".join(ch for ch in str(land.get("name") or "") if ch.isdigit())
@@ -676,27 +616,21 @@ def land_no(land: dict) -> int:
         return 0
 
 
-def empty_units(lands: list[dict], unit: int = 4) -> list[list[dict]]:
-    """把空地按地号切成「连续 unit 块」的种植单元。
+def land_units(lands: list[dict], unit: int = 4) -> list[list[dict]]:
+    """把地块按排面切成「同一排 unit 块」的单元。
 
-    规则：每个品种的种植地块数必须是 4 的倍数，且每次种的 4 块必须地号连续
-    （经游戏节点坐标核实，land N~N+3 正好是同一排的 4 块）。
-    只返回完整单元；连续空地不足 4 块的部分本轮不种，等相邻地块空出来凑整，
-    避免东种一块西种一块。返回的每个单元内部已按地号升序。
+    游戏排面按地号每 4 个一行：land4k ~ land4k+3（经节点坐标核实）。
+    只有整行都满足条件（空地/缺水）时才返回该行，跨行不拼组。
+    这样每个品种的种植/浇水块数都是 4 的倍数，且每次的 4 块在同一排。
     """
+    by_no = {land_no(x): x for x in lands}
     units: list[list[dict]] = []
-    run: list[dict] = []
-    prev = None
-    for x in sorted(lands, key=land_no):
-        n = land_no(x)
-        if prev is not None and n == prev + 1:
-            run.append(x)
-        else:
-            run = [x]
-        prev = n
-        if len(run) == unit:
-            units.append(run)
-            run = []
+    if not by_no:
+        return units
+    for start in range(0, max(by_no) + 1, unit):
+        row = [by_no.get(start + i) for i in range(unit)]
+        if all(row):
+            units.append(row)   # type: ignore[arg-type]
     return units
 
 
@@ -967,27 +901,6 @@ SPEED_FREE_JS = """
 
 SPEED_FREE_STATUS_JS = "() => window.__speedFree || null"
 
-# 全部加速：游戏里是「看广告养花视频加速」（c_share id=3，tag=sharingPlantSpeed，
-# 每天 6 次），不是道具，也不能用 speedUpOneKey（那个扣的是普通加速卡 1001）
-RIPEN_AD_JS = """
-() => {
-  const W = document.getElementById('game-iframe').contentWindow;
-  const G = W.G;
-  W.__ripen = { done: false, ok: false, err: null };
-  const ok = () => { W.__ripen = { done: true, ok: true, err: null }; };
-  const bad = (e) => {
-    W.__ripen = { done: true, ok: false,
-                  err: (e && (e.msg || e.message)) ? String(e.msg || e.message) : '广告未完成' };
-  };
-  try {
-    G.UT.share(3, { opType: 1 }, ok, bad);
-  } catch (e) {
-    return { ok: false, reason: '异常: ' + e.message };
-  }
-  return { ok: true };
-}
-"""
-
 # 批量用加速卡：对传入的每块地使用加速卡，效果同样是全部催熟
 # 分片调用时带 token，避免上一片迟到的回调把下一片误判成完成
 RIPEN_BATCH_JS = """
@@ -1075,140 +988,50 @@ def speed_up_cards(page, targets: list[dict]) -> dict:
     return {"ok": True, "done": done}
 
 
-def take_ripen_request() -> str | None:
-    """控制台点了「立即成熟」：返回请求里的方式（all/card），没有请求返回 None"""
+def take_ripen_request() -> bool:
+    """控制台点了「加速卡」：有未执行的请求返回 True"""
     try:
         if not RIPEN_REQUEST_FILE.exists():
-            return None
+            return False
         # 超过 10 分钟的旧请求直接丢弃，避免挂机重启后才触发一次莫名其妙的加速
         if time.time() - RIPEN_REQUEST_FILE.stat().st_mtime > 600:
             RIPEN_REQUEST_FILE.unlink()
-            return None
-        raw = RIPEN_REQUEST_FILE.read_text(encoding="utf-8").strip()
+            return False
         RIPEN_REQUEST_FILE.unlink()
     except OSError as e:
-        core.log(f"立即成熟：读取请求失败：{e}")
-        return None
-    mode = ""
-    if raw:
-        try:
-            mode = str((json.loads(raw) or {}).get("mode") or "")
-        except (ValueError, TypeError, AttributeError):
-            mode = ""
-    return mode if mode in ("all", "card") else "all"
+        core.log(f"加速卡催熟：读取请求失败：{e}")
+        return False
+    return True
 
 
-def ripen_all(page, mode: str = "all") -> dict:
-    """用加速卡把地里已种且未成熟的鲜花全部催熟（手动按钮触发）
-
-    mode=all  → 游戏「一键全部加速」speedUpOneKey；
-    mode=card → 对每块已种鲜花 speedUpBatch，逐块消耗加速卡。
-    """
+def ripen_all(page) -> dict:
+    """用加速卡把地里已种且未成熟的鲜花全部催熟（手动按钮触发）"""
     data = read_lands(page)
     if not data.get("ok"):
-        core.log(f"立即成熟：读取地块失败：{data.get('reason')}")
+        core.log(f"加速卡催熟：读取地块失败：{data.get('reason')}")
         return data
     lands = data.get("lands") or []
     # 只催熟「生长中」的鲜花：未浇水的种子地加速没有意义（生长计时还没开始），
-    # 白白消耗加速卡/广告次数，所以单独挑出来跳过。
+    # 白白消耗加速卡，所以单独挑出来跳过。
     planted = [x for x in lands if x.get("state") == 2 and x.get("landId")]
     dry = [x for x in lands if x.get("state") == 1 and x.get("landId")]
     if not planted:
-        core.log("立即成熟：没有生长中的鲜花"
+        core.log("加速卡催熟：没有生长中的鲜花"
                  + (f"（{len(dry)} 块未浇水，先浇水再催熟）" if dry else ""))
         return {"ok": True, "nothing": True}
-    label = "全部加速（看广告）" if mode == "all" else "加速（批量用卡）"
-    if mode == "all":
-        # 看广告的全部加速是游戏稀缺资源（每天少数几次），狂点最容易被判「第三方工具」：
-        # 每日上限 + 最小间隔，超限自动降级为加速卡模式
-        today = time.strftime("%Y-%m-%d")
-        if _ripen_ad["date"] != today:
-            _ripen_ad.update(date=today, count=0, last=0.0)
-        if _ripen_ad["count"] >= RIPEN_AD_DAILY_MAX:
-            core.log(f"立即成熟：今日看广告加速已达上限 {RIPEN_AD_DAILY_MAX} 次，改用加速卡")
-            mode = "card"
-            label = "加速（批量用卡）"
-        elif _ripen_ad["count"] > 0 and time.time() - _ripen_ad["last"] < RIPEN_AD_GAP_SEC:
-            core.log(f"立即成熟：距上次看广告加速不足 {int(RIPEN_AD_GAP_SEC)} 秒，本轮跳过")
-            return {"ok": False, "reason": "ad-gap"}
-        else:
-            _ripen_ad.update(count=_ripen_ad["count"] + 1, last=time.time())
-    core.log(f"立即成熟：{label}，目标 {len(planted)} 块生长中鲜花"
+    core.log(f"加速卡催熟：目标 {len(planted)} 块生长中鲜花"
              + (f"（跳过 {len(dry)} 块未浇水种子）" if dry else "") + "…")
-    if mode == "all":
-        # 走「建单 → 广告时长 → 领取」协议：UT.share 内部标记一旦卡住会永久静默无操作
-        ar = core.ad_share(page, 3)
-        if not ar.get("ok"):
-            core.log(f"立即成熟失败：广告领奖未生效（{ar.get('reason') or '未知原因'}）")
-            return {"ok": False, "reason": ar.get("reason") or "ad-unavailable"}
-        res = {"ok": True}
-    else:
-        # 加速卡分片催熟：每片 ≤12 块、片间 1 秒，失败即停，避免单请求大批量被判异常
-        sr = speed_up_cards(page, planted)
-        if not sr.get("ok"):
-            core.log(f"立即成熟失败：加速卡分片催熟未完成"
-                     f"（{sr.get('reason') or sr.get('err') or '未知原因'}）")
-            return {"ok": False, "reason": sr.get("reason") or "card-failed"}
-        core.note_rqst(True)
-        sync_speed_state(page)
-        after = read_lands(page).get("lands") or []
-        mature_n = sum(1 for x in after if x["state"] == 3)
-        core.log(f"立即成熟完成：当前可收 {mature_n} 块（加速卡分片）")
-        return {"ok": True, "mature": mature_n}
-    if not res.get("ok"):
-        core.log(f"立即成熟失败：{res.get('reason') or '无法触发'}")
-        return res
-    # 接口回包经常比实际催熟晚很多，这里同时看回调和地块状态：
-    # 目标地块全部不再是「缺水/生长」就算完成，避免误报超时
-    targets = {x["name"] for x in planted}
-    end = time.time() + 30
-    start = time.time()
-    st = {}
-    done_by_state = False
-    continue_clicked = False
-    retried = False
-    while time.time() < end and not core.STOP:
-        st = page.evaluate(RIPEN_STATUS_JS) or {}
-        if st.get("done"):
-            break
-        now = read_lands(page).get("lands") or []
-        if not any(x["name"] in targets and x["state"] in (1, 2) for x in now):
-            done_by_state = True
-            break
-        if mode == "all":
-            elapsed = time.time() - start
-            # 广告卡提示：点「继续观看」，让 share 流程继续
-            if elapsed >= 1.2 and not continue_clicked:
-                try:
-                    from resident_orders import AD_CARD_CONTINUE_JS
-                    cont = page.evaluate(AD_CARD_CONTINUE_JS) or {}
-                except Exception:
-                    cont = {}
-                if cont.get("clicked"):
-                    continue_clicked = True
-                    core.log("立即成熟：广告卡提示已点「继续观看」")
-            # 广告没回调（多为撞上游戏的 1 秒分享保护）：补发一次
-            if elapsed >= 2.4 and not retried:
-                retried = True
-                again = page.evaluate(RIPEN_AD_JS) or {}
-                if again.get("ok"):
-                    core.log("立即成熟：广告未回调，重新发起一次")
-        page.wait_for_timeout(500)
-    if st.get("done") and not st.get("ok"):
-        core.log(f"立即成熟失败：{st.get('err') or '广告未完成'}"
-                 + ("（今日 6 次全部加速可能已用完）" if mode == "all" else ""))
-        return {"ok": False, "err": st.get("err")}
-    if not st.get("done") and not done_by_state and not core.STOP:
-        core.log("立即成熟：等待催熟超时（地块状态没有变化）"
-                 + ("；今日全部加速次数可能已用完" if mode == "all" else ""))
-        return {"ok": False, "reason": "timeout"}
+    # 加速卡分片催熟：每片 ≤12 块、片间 1 秒，失败即停，避免单请求大批量被判异常
+    sr = speed_up_cards(page, planted)
+    if not sr.get("ok"):
+        core.log(f"加速卡催熟失败：分片催熟未完成"
+                 f"（{sr.get('reason') or sr.get('err') or '未知原因'}）")
+        return {"ok": False, "reason": sr.get("reason") or "card-failed"}
     core.note_rqst(True)
-    if mode == "all":
-        note_share_used()
     sync_speed_state(page)
     after = read_lands(page).get("lands") or []
     mature_n = sum(1 for x in after if x["state"] == 3)
-    core.log(f"立即成熟完成：当前可收 {mature_n} 块")
+    core.log(f"加速卡催熟完成：当前可收 {mature_n} 块")
     return {"ok": True, "mature": mature_n}
 
 
@@ -1900,7 +1723,7 @@ def run(page, args) -> tuple[int, int, int, bool]:
         # 空地按地号切成「连续 4 块」的种植单元：游戏节点顺序是 land31→land0→land63→land32，
         # 直接按节点顺序会跨地图两端；即使按地号排序，零散的空洞也会让一批 4 块散在地图各处。
         # 只种完整的 4 连块，零散空地留给下一轮凑整，保证每批 4 块连续。
-        units = empty_units([x for x in data["lands"] if x["state"] == 0 and not x["busy"]])
+        units = land_units([x for x in data["lands"] if x["state"] == 0 and not x["busy"]])
 
         def take_units(want: int) -> list[dict]:
             """取若干个完整 4 连块（want 会向下取到 4 的倍数），返回地块列表"""
@@ -2162,7 +1985,7 @@ def run(page, args) -> tuple[int, int, int, bool]:
         if len(left_empty) != _SCATTER_EMPTY_LOGGED:
             _SCATTER_EMPTY_LOGGED = len(left_empty)
             if left_empty:
-                left_units = empty_units(empty_lands)
+                left_units = land_units(empty_lands)
                 if left_units:
                     core.log(f"剩余 {len(left_empty)} 块空地未种：可组成 {len(left_units)} 个连续 4 连块，"
                              f"等有补种需求时按组种植")
@@ -2170,16 +1993,19 @@ def run(page, args) -> tuple[int, int, int, bool]:
                     core.log(f"剩余 {len(left_empty)} 块零散空地（连续不足 4 块）本轮不种，"
                              f"等相邻地块空出凑整后再种")
 
-    # 3) 可选浇水：1 滴/块，按当前水滴能浇多少浇多少（4 块一组只用于种植）
+    # 3) 可选浇水：按种植规则，一次浇一排 4 块；水滴不足 4 滴时等水滴恢复后再浇
     if args.water:
         data = read_lands(page)
         dry_all = [x for x in (data.get("lands") or []) if x["state"] == 1 and not x["busy"]]
         dry_all.sort(key=land_no)
+        # 只按「整排 4 块都缺水」分组；零散缺水（不足一排）本轮不浇
+        dry_units = land_units(dry_all)
+        ready = sum(len(u) for u in dry_units)
         # 缺水多于水滴时先收水桶补水（自然恢复上限 65 滴，收桶随机 +3~7，广告可 +30）
         water_budget = None
         if not args.dry_run:
             if getattr(args, "water_drops", True):
-                wst = water_drops.ensure_water(page, len(dry_all), args)
+                wst = water_drops.ensure_water(page, ready, args, dry_total=len(dry_all))
             else:
                 # 未开启自动收桶时也必须读当前水滴数：水滴不足时只浇能覆盖的地块，
                 # 否则整批浇水请求会因水滴不足被服务端整体拒绝，一块也浇不上
@@ -2188,16 +2014,25 @@ def run(page, args) -> tuple[int, int, int, bool]:
                 water_budget = max(0, int((wst or {}).get("water", 0)))
             except (TypeError, ValueError):
                 water_budget = None
-        # 本轮最多能浇多少块：水滴数与缺水数取小（1 滴/块），不足 4 块也照常浇
-        batch_n = water_batch_count(len(dry_all), water_budget)
-        dry = dry_all[:batch_n]
-        if batch_n <= 0:
+        # 本轮浇几排：每排 4 块、1 滴/块；水滴不足 4 滴时不浇零头，等恢复到 4 滴再浇
+        if water_budget is None:
+            take_n = len(dry_units)          # 读不到水滴数时按完整排尽量浇
+        else:
+            take_n = min(len(dry_units), max(0, water_budget) // 4)
+        dry = [x for u in dry_units[:take_n] for x in u]
+        if not dry:
             if dry_all:
-                core.log(f"浇水暂停：当前水滴 {water_budget if water_budget is not None else '未知'} 滴，"
-                         f"本轮无可用水滴（缺水 {len(dry_all)} 块），等补水后再浇")
-        elif batch_n < len(dry_all):
-            core.log(f"浇水：水滴 {water_budget}/{len(dry_all)}，本轮浇 {batch_n} 块，"
-                     f"剩余 {len(dry_all) - batch_n} 块等水滴恢复后再浇")
+                if water_budget is not None and water_budget < 4:
+                    core.log(f"浇水暂停：当前水滴 {water_budget} 滴，不足一排的 4 滴，"
+                             f"等水滴 ≥4 再浇（缺水 {len(dry_all)} 块，可组成 {len(dry_units)} 排）")
+                else:
+                    core.log(f"浇水暂停：缺水 {len(dry_all)} 块里没有凑满一排的 4 块，"
+                             f"等相邻地块也缺水后再浇")
+        elif len(dry) < len(dry_all):
+            shown = water_budget if water_budget is not None else "未知"
+            core.log(f"浇水：水滴 {shown}/{len(dry_all)}，本轮浇 {len(dry)} 块"
+                     f"（{len(dry) // 4} 排，每排 4 块），剩余 {len(dry_all) - len(dry)} 块"
+                     f"等凑满一排或水滴恢复后再浇")
         if dry:
             names = [x["name"] for x in dry]
             # 优先走系统「批量浇水」：一次请求浇完本轮预算内地块
